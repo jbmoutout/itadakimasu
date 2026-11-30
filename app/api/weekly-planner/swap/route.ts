@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordWeeklyPlanUsage } from "@/lib/weekly-plan-history";
 import { getUserId } from "@/lib/auth";
-import { loadPlannerRecipes, formatPlan } from "@/lib/planner/load";
+import { loadPlannerRecipes, formatPlan, suggestSides } from "@/lib/planner/load";
 import { buildPlan } from "@/lib/planner/plan";
 
 const MAX_PLAN_SIZE = 14;
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     }
 
     const month = new Date().getMonth() + 1;
-    const { byId, pool } = await loadPlannerRecipes(prisma, userId, month);
+    const { byId, pool, sides } = await loadPlannerRecipes(prisma, userId, month);
 
     // Unknown ids (deleted, or not this user's) are dropped from the plan.
     const current = (planIds as number[])
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       recordWeeklyPlanUsage(userId, replacement.id, "suggested"),
     ]);
 
-    return NextResponse.json({ recipes: formatPlan(plan, month) });
+    return NextResponse.json({ recipes: formatPlan(plan, month, suggestSides(plan, sides)) });
   } catch (error) {
     console.error("Error swapping weekly plan recipe:", error);
     return NextResponse.json({ error: "Failed to swap recipe" }, { status: 500 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayTitle } from "./titles";
+import { displayTitle, shortTitle } from "./titles";
 
 describe("displayTitle", () => {
   // Real titles from the library.
@@ -34,5 +34,20 @@ describe("displayTitle", () => {
   it("handles missing titles", () => {
     expect(displayTitle(null)).toBe("Untitled recipe");
     expect(displayTitle("  (Video) ")).toBe("Untitled recipe");
+  });
+});
+
+describe("shortTitle", () => {
+  it.each([
+    ["Simmered Shiitake Mushrooms (Fukumeni) 椎茸の含め煮", "Simmered Shiitake Mushrooms"],
+    ["Namasu (Daikon and Carrot Salad) 紅白なます", "Namasu"],
+    [
+      "Japanese Spinach Salad with Sesame Dressing (Gomaae) (Video) 胡麻和え",
+      "Japanese Spinach Salad with Sesame Dressing",
+    ],
+    ["Cucumber & Celery Yoghurt Salad – Hiroko's Recipes", "Cucumber & Celery Yoghurt Salad"],
+    ["親子丼", "親子丼"],
+  ])("%s → %s", (raw, expected) => {
+    expect(shortTitle(raw)).toBe(expected);
   });
 });

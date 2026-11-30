@@ -65,7 +65,9 @@ export function PlanView({
     );
   }
 
+  // Counts are about the week's mains; sides are optional extras.
   const remaining = plan.filter((r) => !addedIds.has(r.id));
+  const addedCount = plan.length - remaining.length;
   const locked = pending !== null || isGenerating;
 
   return (
@@ -100,6 +102,9 @@ export function PlanView({
             locked={locked}
             onAdd={() => onAdd(recipe.id)}
             onSwap={() => onSwap(recipe.id)}
+            sideAdded={recipe.side ? addedIds.has(recipe.side.id) : false}
+            sidePending={Boolean(recipe.side && pending?.recipeId === recipe.side.id)}
+            onAddSide={() => recipe.side && onAdd(recipe.side.id)}
           />
         ))}
       </ul>
@@ -109,8 +114,8 @@ export function PlanView({
           {remaining.length > 0 ? (
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm text-gray-600">
-                {addedIds.size > 0
-                  ? `${addedIds.size} of ${plan.length} in your list`
+                {addedCount > 0
+                  ? `${addedCount} of ${plan.length} in your list`
                   : `${plan.length} recipes`}
               </p>
               <Button onClick={onAddAll} disabled={locked}>

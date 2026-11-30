@@ -54,11 +54,17 @@ const NOT_VEGETABLE_KEYS = new Set([
  * once, shiitake and shimeji count as two.
  */
 export function vegetablesOf(ingredientNames: string[]): Set<string> {
-  const found = new Set<string>();
+  return new Set(vegetableMap(ingredientNames).keys());
+}
+
+/** Like `vegetablesOf`, keyed the same way, mapped to the recipe's own name. */
+export function vegetableMap(ingredientNames: string[]): Map<string, string> {
+  const found = new Map<string, string>();
   for (const name of ingredientNames) {
     const entry = matchIngredient(name);
     if (!entry || NOT_VEGETABLE_KEYS.has(entry.key)) continue;
-    found.add(GROUP_KEYS.has(entry.key) ? productName(name) : entry.key);
+    const key = GROUP_KEYS.has(entry.key) ? productName(name) : entry.key;
+    if (!found.has(key)) found.set(key, name);
   }
   return found;
 }
@@ -163,6 +169,15 @@ export function isMainDish(title: string, proteins: Set<string>, dishTypes: Set<
   if (/^homemade\b/i.test(title.trim())) return false;
   if (proteins.size > 0) return true;
   return Array.from(dishTypes).some((type) => MAIN_DISH_TYPES.has(type));
+}
+
+/**
+ * A side to serve next to a main: not a main itself, and not a component
+ * you'd make ahead ("Homemade Udon Noodles", "Homemade Inari Age").
+ */
+export function isSideDish(title: string, proteins: Set<string>, dishTypes: Set<string>): boolean {
+  if (/^homemade\b/i.test(title.trim())) return false;
+  return !isMainDish(title, proteins, dishTypes);
 }
 
 /** Key to spot the same recipe saved twice (e.g. from two URLs). */
