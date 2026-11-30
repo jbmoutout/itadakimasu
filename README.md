@@ -47,11 +47,9 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 ## Features
 
 ### Weekly Planner
-- **AI-Powered Meal Planning**: Uses Claude AI to select 5 optimal recipes for the week
-- **Smart Criteria**: Prioritizes healthy, seasonal (France-based), and ingredient-efficient recipes
-- **Interactive Selection**: Accept or reject individual recipes with alternative suggestions
-- **Seasonal Awareness**: Highlights ingredients currently in season
-- **Ingredient Efficiency**: Optimizes for shared ingredients across multiple recipes
+- **Meal Planning**: Picks 5 recipes for the week from your library, favouring seasonal produce (France) and recipes you haven't cooked recently
+- **Interactive Selection**: Accept or reject individual recipes
+- **Seasonal Awareness**: Shows which ingredients are in or out of season (`lib/seasons/calendar.ts`)
 - **User Preferences**: Considers starred/favorite recipes in recommendations
 
 ### Recipe Management

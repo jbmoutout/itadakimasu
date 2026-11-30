@@ -8,17 +8,20 @@ export const WEEKLY_PLANNER_WEIGHTS = {
   starred: 10, // Bonus for starred recipes
   neverUsed: 30, // High priority for recipes never used in weekly plans
 
-  // Seasonal and health weights (used in AI prompt scoring)
-  seasonalBonus: 5, // Bonus for seasonal ingredients
-  healthBonus: 3, // Bonus for healthy recipes
+  // Season weights, per produce ingredient (see lib/seasons)
+  inSeasonBonus: 8, // Each in-season produce ingredient…
+  inSeasonMaxCounted: 3, // …counted up to this many, so long lists don't dominate
+  outOfSeasonPenalty: -25, // Each out-of-season produce ingredient
+
+  // Random 0..N added to each score so regenerating gives a different week
+  randomJitter: 15,
+
+  // How many recipes a plan suggests
+  recipesPerWeek: 5,
 
   // History settings
   historyRetentionDays: 30, // Keep history for 30 days (1 month)
   lookbackWeeks: 4, // Look back 4 weeks for recent usage
-
-  // Fallback settings
-  minRecipesForVariety: 5, // Minimum recipes needed before applying variety rules
-  maxRecentlyUsedInFallback: 2, // Max recently used recipes to include in fallback
 } as const;
 
 export type WeeklyPlannerWeights = typeof WEEKLY_PLANNER_WEIGHTS;

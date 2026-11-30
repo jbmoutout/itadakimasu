@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { extractIngredientsFromUrl, ExtractedIngredient } from '../app/api/extract-ingredients/extractor';
 import { normalizeQuantity, normalizeUnit, shouldIncludeIngredient } from '../lib/ingredients';
+import { syncIngredientSeasons } from '../lib/seasons/link';
 
 const prisma = new PrismaClient();
 
@@ -67,6 +68,7 @@ async function refreshAllIngredients() {
             create: { name: ing.name },
             update: {}
           });
+          await syncIngredientSeasons(prisma, existingIngredient);
 
           // Create recipe-ingredient relationship
           await prisma.recipeIngredient.create({

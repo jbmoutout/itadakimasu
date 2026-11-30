@@ -1,3 +1,10 @@
+/**
+ * Scrape the mangerbouger.fr seasonal calendar into scraped-seasonal-data.json.
+ *
+ * Reference only: it does NOT touch the database. The live calendar is the
+ * hand-curated lib/seasons/calendar.ts — diff this output against it, update
+ * the calendar, then run `npm run seasons:link -- --apply`.
+ */
 import { chromium, Page } from "playwright";
 import { PrismaClient } from "@prisma/client";
 import Anthropic from "@anthropic-ai/sdk";
@@ -96,19 +103,6 @@ ${namesToTranslate.join("\n")}`;
   return translations;
 }
 
-async function cleanupSeasonalData() {
-  console.log("Cleaning up existing seasonal data...");
-
-  try {
-    // Delete all existing IngredientSeason records
-    await prisma.ingredientSeason.deleteMany({});
-    console.log("Successfully cleaned up seasonal data");
-  } catch (error) {
-    console.error("Error cleaning up seasonal data:", error);
-    throw error;
-  }
-}
-
 async function tryUrl(
   page: Page,
   monthUrl: string,
@@ -186,57 +180,8 @@ async function scrapeAllMonths(): Promise<Map<string, number[]>> {
   return ingredientMonths;
 }
 
-async function saveSeasonalData(
-  ingredientMonths: Map<string, number[]>,
-  translations: Map<string, string>
-) {
-  console.log("Saving seasonal data to database...");
-
-  try {
-    for (const [frenchName, months] of Array.from(ingredientMonths)) {
-      const englishName = translations.get(frenchName.toLowerCase());
-      if (!englishName) {
-        console.warn(`No translation found for ${frenchName}, skipping...`);
-        continue;
-      }
-
-      // Find or create the ingredient
-      const ingredient = await prisma.ingredient.upsert({
-        where: { name: englishName },
-        create: { name: englishName },
-        update: {},
-      });
-
-      // Create or update seasonal records for each month
-      for (const month of months) {
-        await prisma.ingredientSeason.upsert({
-          where: {
-            ingredientId_month: {
-              ingredientId: ingredient.id,
-              month,
-            },
-          },
-          create: {
-            ingredientId: ingredient.id,
-            month,
-          },
-          update: {},
-        });
-      }
-    }
-
-    console.log("Successfully saved seasonal data to database");
-  } catch (error) {
-    console.error("Error saving seasonal data:", error);
-    throw error;
-  }
-}
-
 async function main() {
   try {
-    // Clean up existing data first
-    await cleanupSeasonalData();
-
     console.log("Starting to scrape seasonal data...");
     const ingredientMonths = await scrapeAllMonths();
 
@@ -244,9 +189,6 @@ async function main() {
     const translations = await translateIngredients(
       Array.from(ingredientMonths.keys())
     );
-
-    // Save to database
-    await saveSeasonalData(ingredientMonths, translations);
 
     // Also save to JSON file for reference
     const seasonalData: SeasonalData = {

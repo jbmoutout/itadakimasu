@@ -27,13 +27,13 @@ interface RecipeWithAnalysis {
   image: string | null;
   url: string;
   starred: boolean;
-  seasonalScore: number;
-  healthScore: number;
-  ingredientEfficiencyScore: number;
+  inSeason: string[];
+  outOfSeason: string[];
   reasoning: string;
   ingredients: Array<{
     name: string;
     englishName: string | null;
+    season: "in" | "out" | "neutral";
     isSeasonal: boolean;
   }>;
 }
@@ -174,12 +174,6 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
     fetchUsedRecipes();
   }, []);
 
-  const getScoreColor = (score: number) => {
-    if (score >= 80) return "bg-green-100 text-green-800";
-    if (score >= 60) return "bg-yellow-100 text-yellow-800";
-    return "bg-red-100 text-red-800";
-  };
-
   const renderRecipeCard = (recipe: RecipeWithAnalysis) => {
     return (
       <Card key={recipe.id} className="overflow-hidden">
@@ -200,27 +194,6 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
           <CardTitle className="text-lg">{recipe.title}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <Badge
-              variant="secondary"
-              className={getScoreColor(recipe.seasonalScore * 100)}
-            >
-              Seasonal: {Math.round(recipe.seasonalScore * 100)}%
-            </Badge>
-            <Badge
-              variant="secondary"
-              className={getScoreColor(recipe.healthScore)}
-            >
-              Health: {recipe.healthScore}%
-            </Badge>
-            <Badge
-              variant="secondary"
-              className={getScoreColor(recipe.ingredientEfficiencyScore)}
-            >
-              Efficiency: {recipe.ingredientEfficiencyScore}%
-            </Badge>
-          </div>
-
           <p className="text-sm text-gray-600">{recipe.reasoning}</p>
 
           <div className="space-y-2">

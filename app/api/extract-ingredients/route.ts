@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "../../lib/prisma";
 import { shouldIncludeIngredient } from "../../../lib/ingredients";
+import { syncIngredientSeasons } from "@/lib/seasons/link";
 import anthropic from "../../lib/anthropic";
 import * as cheerio from "cheerio";
 
@@ -114,6 +115,7 @@ export async function POST(request: Request) {
             create: { name: ing.name },
             update: {},
           });
+          await syncIngredientSeasons(prisma, ingredient);
 
           // Create or update recipe-ingredient relationship
           await prisma.recipeIngredient.upsert({
