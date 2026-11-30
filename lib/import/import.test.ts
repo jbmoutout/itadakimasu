@@ -108,6 +108,10 @@ describe("cleanIngredientName", () => {
     ["ground pork", "ground pork"],
     ["dried shiitake mushrooms", "dried shiitake mushroom"],
     ["topping of your choice", ""],
+    ["crushed red pepper (red pepper flakes)", "red pepper flake"],
+    ["Frozen udon noodles for 1", "udon noodle"],
+    ["frozen green peas", "pea"],
+    ["real crabmeat", "crabmeat"],
   ])("%s → %s", (raw, expected) => {
     expect(cleanIngredientName(raw)).toBe(expected);
   });

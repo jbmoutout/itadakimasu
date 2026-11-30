@@ -84,7 +84,19 @@ const SHOPPING_QUALIFIERS = [
   "regular",
   "kewpie",
   "all purpose",
+  "frozen",
+  "real",
 ];
+
+/**
+ * Names where a "preparation" word is part of the product, checked before
+ * preparation words are stripped: "crushed red pepper" is chili flakes, not
+ * a (bell) "red pepper".
+ */
+const BEFORE_PREP: Record<string, string> = {
+  "crushed red pepper": "red pepper flake",
+  "crushed red pepper flake": "red pepper flake",
+};
 
 /** Common names that still differ after cleanup. */
 const CANONICAL: Record<string, string> = {
@@ -145,11 +157,17 @@ function stripPrep(segment: string): string {
  * lowercase, no preparation or notes. "Green Onions/Scallions" → "green onion".
  */
 export function cleanIngredientName(raw: string): string {
-  const base = firstAlternative(raw.toLowerCase().replace(/\([^)]*\)/g, " "));
+  const base = firstAlternative(raw.toLowerCase().replace(/\([^)]*\)/g, " ")).replace(
+    /\s+for\s+\d.*$/, // "frozen udon noodles for 1"
+    "",
+  );
   if (PLACEHOLDER.test(base)) return "";
   const segments = base
     .split(",")
-    .map((s) => stripPrep(normalizeName(s)))
+    .map((s) => {
+      const normalized = normalizeName(s);
+      return BEFORE_PREP[normalized] ?? stripPrep(normalized);
+    })
     .filter(Boolean);
   const name = stripQualifiers((segments[0] ?? "").replace(/\s+/g, " ").trim());
   return canonicalProduce(CANONICAL[name] ?? name);
