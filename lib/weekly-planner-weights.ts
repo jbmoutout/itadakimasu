@@ -13,6 +13,13 @@ export const WEEKLY_PLANNER_WEIGHTS = {
   inSeasonMaxCounted: 3, // …counted up to this many, so long lists don't dominate
   outOfSeasonPenalty: -25, // Each out-of-season produce ingredient
 
+  // Reuse and variety, judged against recipes already in the plan
+  // (see lib/planner/plan.ts). Reuse is a nudge, not a requirement.
+  reuseBonus: 6, // Each perishable shared with the plan (napa cabbage, tofu…)…
+  reuseMaxCounted: 2, // …counted up to this many
+  sameProteinPenalty: -10, // Each protein already in the plan
+  sameDishTypePenalty: -20, // Each dish type already in the plan (curry, noodle…)
+
   // Random 0..N added to each score so regenerating gives a different week
   randomJitter: 15,
 

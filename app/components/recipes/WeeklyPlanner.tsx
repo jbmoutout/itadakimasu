@@ -29,6 +29,7 @@ interface RecipeWithAnalysis {
   starred: boolean;
   inSeason: string[];
   outOfSeason: string[];
+  shares: Array<{ name: string; with: string[] }>;
   reasoning: string;
   ingredients: Array<{
     name: string;
@@ -47,6 +48,31 @@ interface UsedRecipe {
   planDate: string;
 }
 
+const PLAN_STORAGE_KEY = "itadakimasu:weekly-plan";
+const PLAN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface StoredPlan {
+  recipes: RecipeWithAnalysis[];
+  acceptedIds: number[];
+  savedAt: number;
+}
+
+function loadStoredPlan(): StoredPlan | null {
+  try {
+    const raw = localStorage.getItem(PLAN_STORAGE_KEY);
+    if (!raw) return null;
+    const stored = JSON.parse(raw) as StoredPlan;
+    if (!Array.isArray(stored.recipes) || Date.now() - stored.savedAt > PLAN_MAX_AGE_MS) {
+      return null;
+    }
+    // Plans saved before shares/inSeason existed: drop rather than crash.
+    if (stored.recipes.some((r) => !Array.isArray(r.shares))) return null;
+    return stored;
+  } catch {
+    return null;
+  }
+}
+
 interface WeeklyPlannerProps {
   onAddToSavedList: (recipeIds: number[]) => Promise<void>;
 }
@@ -58,6 +84,33 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("plan");
+  const [acceptedIds, setAcceptedIds] = useState<Set<number>>(new Set());
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [planLoaded, setPlanLoaded] = useState(false);
+
+  // Keep the current plan across refreshes (it's only in memory otherwise).
+  useEffect(() => {
+    const stored = loadStoredPlan();
+    if (stored) {
+      setWeeklyPlan(stored.recipes);
+      setAcceptedIds(new Set(stored.acceptedIds));
+    }
+    setPlanLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!planLoaded) return;
+    if (weeklyPlan.length === 0) {
+      localStorage.removeItem(PLAN_STORAGE_KEY);
+      return;
+    }
+    const stored: StoredPlan = {
+      recipes: weeklyPlan,
+      acceptedIds: Array.from(acceptedIds),
+      savedAt: Date.now(),
+    };
+    localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(stored));
+  }, [weeklyPlan, acceptedIds, planLoaded]);
 
   const generateWeeklyPlan = async () => {
     setIsGenerating(true);
@@ -77,6 +130,7 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
 
       const data = await response.json();
       setWeeklyPlan(data.recipes);
+      setAcceptedIds(new Set());
     } catch (error) {
       console.error("Error generating weekly plan:", error);
       setError(
@@ -133,6 +187,8 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
   };
 
   const handleAcceptRecipe = async (recipeId: number) => {
+    setBusyId(recipeId);
+    setError(null);
     try {
       await apiFetch("/api/weekly-plan-history", {
         method: "POST",
@@ -142,31 +198,36 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
 
       await onAddToSavedList([recipeId]);
 
-      setWeeklyPlan((prev) => prev.filter((recipe) => recipe.id !== recipeId));
-
-      alert("Recipe added to your saved list!");
+      // Stays in the plan so swaps keep reusing its ingredients.
+      setAcceptedIds((prev) => new Set(prev).add(recipeId));
     } catch (error) {
       console.error("Error accepting recipe:", error);
-      alert("Failed to accept recipe. Please try again.");
+      setError("Couldn't add the recipe to your list. Please try again.");
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleRejectRecipe = async (recipeId: number) => {
+  const handleSwapRecipe = async (recipeId: number) => {
+    setBusyId(recipeId);
+    setError(null);
     try {
-      await apiFetch("/api/weekly-plan-history", {
+      const response = await apiFetch("/api/weekly-planner/swap", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipeId, status: "rejected" }),
+        body: JSON.stringify({
+          planIds: weeklyPlan.map((r) => r.id),
+          replaceId: recipeId,
+        }),
       });
-
-      setWeeklyPlan((prev) => prev.filter((recipe) => recipe.id !== recipeId));
-
-      alert("Recipe rejected. Generating alternative...");
-
-      await generateWeeklyPlan();
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to swap recipe");
+      setWeeklyPlan(data.recipes);
     } catch (error) {
-      console.error("Error rejecting recipe:", error);
-      alert("Failed to reject recipe. Please try again.");
+      console.error("Error swapping recipe:", error);
+      setError(error instanceof Error ? error.message : "Failed to swap recipe");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -196,6 +257,17 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
         <CardContent className="space-y-4">
           <p className="text-sm text-gray-600">{recipe.reasoning}</p>
 
+          {recipe.shares.length > 0 && (
+            <ul className="text-sm text-emerald-800 space-y-0.5">
+              {recipe.shares.map((share) => (
+                <li key={share.name}>
+                  Also uses <span className="font-medium">{share.name}</span>:{" "}
+                  {share.with.join(", ")}
+                </li>
+              ))}
+            </ul>
+          )}
+
           <div className="space-y-2">
             <h4 className="text-sm font-medium">Ingredients:</h4>
             <div className="flex flex-wrap gap-1">
@@ -214,17 +286,19 @@ export const WeeklyPlanner = ({ onAddToSavedList }: WeeklyPlannerProps) => {
           <div className="flex gap-2">
             <Button
               onClick={() => handleAcceptRecipe(recipe.id)}
+              disabled={acceptedIds.has(recipe.id) || busyId !== null}
               className="flex-1 bg-green-600 hover:bg-green-700"
               size="sm"
             >
-              Accept
+              {acceptedIds.has(recipe.id) ? "Added to list ✓" : "Accept"}
             </Button>
             <Button
-              onClick={() => handleRejectRecipe(recipe.id)}
+              onClick={() => handleSwapRecipe(recipe.id)}
+              disabled={acceptedIds.has(recipe.id) || busyId !== null}
               variant="outline"
               size="sm"
             >
-              Reject
+              {busyId === recipe.id ? "…" : "Swap"}
             </Button>
             <Button asChild variant="outline" size="sm" className="px-2">
               <a

@@ -43,19 +43,3 @@ export function seasonScore(summary: SeasonSummary): number {
     summary.outOfSeason.length * W.outOfSeasonPenalty
   );
 }
-
-/**
- * Pick the `count` best recipes. Each score gets a random 0..randomJitter
- * nudge so near-ties rotate between generations.
- */
-export function pickTop<T extends { score: number }>(
-  candidates: T[],
-  count: number,
-  random: () => number = Math.random
-): T[] {
-  return candidates
-    .map((candidate) => ({ candidate, sortKey: candidate.score + random() * W.randomJitter }))
-    .sort((a, b) => b.sortKey - a.sortKey)
-    .slice(0, count)
-    .map(({ candidate }) => candidate);
-}

@@ -87,8 +87,10 @@ Purpose:
 - Reset planner history
 
 Important behavior:
-- Accept writes planner history and adds the recipe to a saved list
-- Reject writes planner history and regenerates the full plan
+- Accept writes planner history and adds the recipe to a saved list; it stays in the plan
+- Swap replaces one recipe (kept ones stay), recorded as `rejected`
+- Each card lists perishables it shares with the rest of the week
+- The current plan persists in localStorage for 7 days
 
 ### 4. Auth Shell
 
@@ -160,7 +162,7 @@ Flow:
 1. User clicks Generate Plan
 2. `POST /api/weekly-planner` scores every recipe (season + history + starred) and returns the top 5
 3. Accept calls `POST /api/weekly-plan-history` with `accepted`, then adds to saved list
-4. Reject calls `POST /api/weekly-plan-history` with `rejected`, then regenerates the full plan
+4. Swap calls `POST /api/weekly-planner/swap` with `{ planIds, replaceId }` and gets the updated plan back
 
 ### Bookmark Import Via Chrome Extension
 
@@ -240,7 +242,11 @@ This is currently the only fully chained import/enrichment path.
 
 - `POST /api/weekly-planner`
   - Body: `{ userId }`
-  - Scores all of the user's recipes and returns the top 5 (no LLM call)
+  - Builds a 5-recipe plan from the user's main dishes (no LLM call)
+
+- `POST /api/weekly-planner/swap`
+  - Body: `{ planIds: number[], replaceId: number }`
+  - Replaces one recipe, chosen against the kept ones; returns the full plan
 
 - `POST /api/weekly-plan-history`
   - Body: `{ userId, recipeId, status }`
@@ -344,18 +350,21 @@ Pipeline:
 ### 3. Weekly Planner Pipeline
 
 Files:
-- `app/api/weekly-planner/route.ts`
-- `lib/planner/score.ts`
+- `app/api/weekly-planner/route.ts`, `app/api/weekly-planner/swap/route.ts`
+- `lib/planner/load.ts` — load candidates, filter, dedupe, format
+- `lib/planner/features.ts` — reuse keys, proteins, dish types, main-dish/plannable filters
+- `lib/planner/plan.ts` — greedy plan builder, shared-ingredient listing
+- `lib/planner/score.ts` — season score
 - `lib/weekly-plan-history.ts`
 - `lib/weekly-planner-weights.ts`
 
 Pipeline:
 1. Load all user recipes with ingredients + seasons
-2. Load planner history and compute history weights
-3. Add season score: in-season produce +8 each (max 3), out-of-season produce -25 each; pantry/year-round items are neutral
-4. Pick the top 5, with a small random jitter so regenerating varies
+2. Pool = main dishes only (drops sides, standalone sauces/dressings, how-tos, empty recipes), one per duplicated title
+3. Base score = history weight + season score (in-season produce +8 each, max 3; out-of-season -25 each; pantry/year-round neutral)
+4. Pick 5 greedily: each pick adds +6 per perishable already in the plan (max 2; staples like onion/garlic/ginger/green onion don't count), -10 per repeated protein, -20 per repeated dish type (curry, noodle, rice bowl, deep-fried…), plus 0–15 random jitter
 5. Store `suggested` history rows
-6. Return planner cards with in/out-of-season ingredient lists
+6. Return planner cards with in/out-of-season lists and shared ingredients
 
 Weights in `lib/weekly-planner-weights.ts`:
 - recently accepted: `-50`

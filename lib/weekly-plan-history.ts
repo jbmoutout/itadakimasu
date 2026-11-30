@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma } from "./prisma";
 import { WEEKLY_PLANNER_WEIGHTS } from "./weekly-planner-weights";
 
 export interface RecipeHistory {
