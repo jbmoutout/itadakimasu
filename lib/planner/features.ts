@@ -37,6 +37,37 @@ const PERISHABLE_EXTRAS: Record<string, string> = Object.fromEntries(
 const GROUP_KEYS = new Set(["cultivated mushroom", "fresh herb"]);
 
 /**
+ * Produce that doesn't count as a vegetable serving: aromatics and garnishes,
+ * fruit, and potato (a starch). Calendar keys.
+ */
+const NOT_VEGETABLE_KEYS = new Set([
+  "garlic", "ginger", "green onion", "shallot", "chili", "fresh herb", "potato",
+  "lemon", "lime", "banana", "apple", "pear", "apricot", "cherry", "strawberry",
+  "raspberry", "blackberry", "blueberry", "blackcurrant", "redcurrant", "melon",
+  "watermelon", "peach", "nectarine", "plum", "fig", "grape", "kiwi", "quince",
+  "persimmon", "chestnut", "rhubarb", "clementine", "mandarin", "orange",
+  "blood orange", "grapefruit",
+]);
+
+/**
+ * Distinct vegetables in a recipe: "napa cabbage" and "chinese cabbage" count
+ * once, shiitake and shimeji count as two.
+ */
+export function vegetablesOf(ingredientNames: string[]): Set<string> {
+  const found = new Set<string>();
+  for (const name of ingredientNames) {
+    const entry = matchIngredient(name);
+    if (!entry || NOT_VEGETABLE_KEYS.has(entry.key)) continue;
+    found.add(GROUP_KEYS.has(entry.key) ? productName(name) : entry.key);
+  }
+  return found;
+}
+
+function productName(ingredientName: string): string {
+  return normalizeName(ingredientName).replace(/ (mushroom|leaf)$/, "");
+}
+
+/**
  * Identity used to detect a shared perishable across recipes, or null if the
  * ingredient isn't worth reusing (pantry, staple, meat). Produce collapses to
  * its calendar entry, so "chinese cabbage" and "napa cabbage" are the same.
@@ -46,7 +77,7 @@ export function reuseKey(ingredientName: string): string | null {
   if (entry) {
     if (STAPLE_KEYS.has(entry.key)) return null;
     if (GROUP_KEYS.has(entry.key)) {
-      return normalizeName(ingredientName).replace(/ (mushroom|leaf)$/, "");
+      return productName(ingredientName);
     }
     return entry.key;
   }

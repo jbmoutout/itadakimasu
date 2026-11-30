@@ -363,7 +363,8 @@ Pipeline:
 1. Load all user recipes with ingredients + seasons
 2. Pool = main dishes only (drops sides, standalone sauces/dressings, how-tos, empty recipes), one per duplicated title
 3. Base score = history weight + season score (in-season produce +8 each, max 3; out-of-season -25 each; pantry/year-round neutral)
-4. Pick 5 greedily: each pick adds +6 per perishable already in the plan (max 2; staples like onion/garlic/ginger/green onion don't count), -10 per repeated protein, -20 per repeated dish type (curry, noodle, rice bowl, deep-fried…), plus 0–15 random jitter
+   + health (`lib/planner/health.ts`): +3 per vegetable (max 3), -10 if none, -6 if deep-fried
+4. Pick 5 greedily: each pick adds +6 per perishable already in the plan (max 2; staples like onion/garlic/ginger/green onion don't count), -10 per repeated protein, -20 per repeated dish type (curry, noodle, rice bowl, deep-fried…), -20 per meat meal beyond 2, +8 for the first fish meal, plus 0–15 random jitter
 5. Store `suggested` history rows
 6. Return planner cards with in/out-of-season lists and shared ingredients
 

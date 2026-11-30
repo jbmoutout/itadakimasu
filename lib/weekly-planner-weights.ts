@@ -20,6 +20,15 @@ export const WEEKLY_PLANNER_WEIGHTS = {
   sameProteinPenalty: -10, // Each protein already in the plan
   sameDishTypePenalty: -20, // Each dish type already in the plan (curry, noodle…)
 
+  // Healthy mix (see lib/planner/health.ts)
+  vegetableBonus: 3, // Each vegetable in a recipe…
+  vegetableMaxCounted: 3, // …counted up to this many
+  noVegetablePenalty: -10, // Recipe with no vegetable at all
+  deepFriedPenalty: -6, // Deep-fried dish (on top of the dish-type variety rule)
+  meatMealsPerWeek: 2, // Meat meals that cost nothing…
+  extraMeatMealPenalty: -20, // …each one beyond that
+  firstFishBonus: 8, // First fish/seafood meal of the week
+
   // Random 0..N added to each score so regenerating gives a different week
   randomJitter: 15,
 

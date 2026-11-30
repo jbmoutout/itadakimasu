@@ -1,8 +1,9 @@
 import { WEEKLY_PLANNER_WEIGHTS as W } from "../weekly-planner-weights";
+import { weekBalanceAdjustment } from "./health";
 
 export interface PlanCandidate {
   id: number;
-  /** Base score: history + starred + season. */
+  /** Base score: history + starred + season + per-recipe health. */
   score: number;
   /** reuseKey → the recipe's own ingredient name, for display. */
   reuse: Map<string, string>;
@@ -18,11 +19,12 @@ function countOverlap<T>(a: Iterable<T>, b: Set<T>): number {
 
 /**
  * How much adding `candidate` to a plan that already holds `plan` changes
- * its appeal: a capped bonus for reusing perishables already bought, and
- * penalties for repeating a protein or dish type.
+ * its appeal: a capped bonus for reusing perishables already bought,
+ * penalties for repeating a protein or dish type, and the week's healthy-mix
+ * balance (meat meals, fish).
  */
 export function planAdjustment(candidate: PlanCandidate, plan: PlanCandidate[]): number {
-  if (plan.length === 0) return 0;
+  if (plan.length === 0) return weekBalanceAdjustment(candidate, plan);
   const reuse = new Set(plan.flatMap((p) => Array.from(p.reuse.keys())));
   const proteins = new Set(plan.flatMap((p) => Array.from(p.proteins)));
   const dishTypes = new Set(plan.flatMap((p) => Array.from(p.dishTypes)));
@@ -31,7 +33,8 @@ export function planAdjustment(candidate: PlanCandidate, plan: PlanCandidate[]):
   return (
     shared * W.reuseBonus +
     countOverlap(candidate.proteins, proteins) * W.sameProteinPenalty +
-    countOverlap(candidate.dishTypes, dishTypes) * W.sameDishTypePenalty
+    countOverlap(candidate.dishTypes, dishTypes) * W.sameDishTypePenalty +
+    weekBalanceAdjustment(candidate, plan)
   );
 }
 

@@ -1,6 +1,15 @@
 import type { PrismaClient } from "@prisma/client";
 import { calculateRecipeWeights, getRecipeHistory } from "../weekly-plan-history";
-import { dishTypesOf, isMainDish, isPlannable, proteinsOf, reuseKey, titleKey } from "./features";
+import {
+  dishTypesOf,
+  isMainDish,
+  isPlannable,
+  proteinsOf,
+  reuseKey,
+  titleKey,
+  vegetablesOf,
+} from "./features";
+import { recipeHealthScore } from "./health";
 import { PlanCandidate, sharedIngredients } from "./plan";
 import { ingredientSeason, seasonScore, summarizeSeason, SeasonSummary } from "./score";
 
@@ -71,6 +80,13 @@ export async function loadPlannerRecipes(
     });
     const season = summarizeSeason(ingredients, month);
     const weight = weights.get(recipe.id);
+    const proteins = proteinsOf(names);
+    const dishTypes = dishTypesOf(recipe.title ?? "");
+    const health = recipeHealthScore({
+      vegetableCount: vegetablesOf(names).size,
+      proteins,
+      dishTypes,
+    });
 
     return {
       id: recipe.id,
@@ -78,10 +94,10 @@ export async function loadPlannerRecipes(
       ingredients,
       season,
       historyReason: weight?.reason ?? "",
-      score: (weight?.weight ?? 0) + seasonScore(season),
+      score: (weight?.weight ?? 0) + seasonScore(season) + health,
       reuse,
-      proteins: proteinsOf(names),
-      dishTypes: dishTypesOf(recipe.title ?? ""),
+      proteins,
+      dishTypes,
     };
   });
 
