@@ -78,13 +78,14 @@ Route:
 
 Files:
 - `app/weekly-planner/page.tsx`
-- `app/components/recipes/WeeklyPlanner.tsx`
+- `app/components/recipes/WeeklyPlanner.tsx` — state, API calls, localStorage
+- `app/components/planner/PlanView.tsx`, `PlanRow.tsx`, `PlanHistory.tsx` — presentational
 
 Purpose:
 - Generate a 5-recipe weekly plan from the user's library (deterministic scoring, no LLM)
 - Show planner history
-- Accept or reject planner suggestions
-- Reset planner history
+- Add one or all recipes to the list, or swap one
+- Clear planner history
 
 Important behavior:
 - Accept writes planner history and adds the recipe to a saved list; it stays in the plan
