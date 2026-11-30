@@ -8,7 +8,7 @@ Snapshot of the current product surface, architecture, and supporting pipelines 
 - React client-heavy pages
 - Prisma + PostgreSQL
 - JWT auth via `jose`
-- Anthropic Claude for ingredient extraction
+- Anthropic Claude (`CLAUDE_MODEL` in `app/lib/anthropic.ts`) as the fallback for pages without structured recipe data
 - Cheerio for metadata scraping
 - Playwright for seasonal-data scraping
 - Chrome extension for bookmark import
@@ -324,18 +324,19 @@ Defined in `prisma/schema.prisma`.
 ### 1. Ingredient Extraction Pipeline
 
 Files:
-- `app/api/extract-ingredients/route.ts`
-- `app/api/extract-ingredients/extractor.ts`
-- `lib/ingredients.ts`
+- `app/api/extract-ingredients/route.ts` (also used by `scripts/fix-missing-ingredients.ts`, `scripts/refresh-all-ingredients.ts` via `lib/import`)
+- `lib/import/fetch.ts` — article URL first (print views are often bot-blocked), bot-challenge detection
+- `lib/import/structured.ts` — WP Recipe Maker fields, schema.org JSON-LD, microdata
+- `lib/import/normalize.ts` — shopping names ("thinly sliced pork belly" → "pork belly", "yellow onion" → "onion"), amounts, units
+- `lib/import/claude.ts` — fallback: ingredient section only, `CLAUDE_MODEL` (Haiku) at low effort
+- `lib/import/extract.ts` — orchestration, exclusions, merging repeats
 
 Pipeline:
-1. Fetch recipe HTML
-2. Strip scripts/styles
-3. Flatten text
-4. Ask Claude for structured ingredient JSON
-5. Filter excluded pantry staples
-6. Upsert ingredients
-7. Upsert recipe-ingredient joins
+1. Fetch the article (or the saved URL)
+2. Structured data if present — no API call (≈70% of the current library: Just One Cookbook, WPRM sites)
+3. Otherwise Claude on the ingredient section (Hiroko's Recipes and other plain pages)
+4. Clean names, drop excluded pantry staples, merge repeated ingredients
+5. Upsert ingredients (+ season rows) and recipe-ingredient joins
 
 ### 2. Metadata Pipeline
 

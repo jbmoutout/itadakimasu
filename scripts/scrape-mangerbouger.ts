@@ -8,6 +8,7 @@
 import { chromium, Page } from "playwright";
 import { PrismaClient } from "@prisma/client";
 import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_MODEL, responseText } from "../app/lib/anthropic";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -69,14 +70,12 @@ async function translateIngredients(
 ${namesToTranslate.join("\n")}`;
 
       const response = await anthropic.messages.create({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 1000,
-        temperature: 0,
+        model: CLAUDE_MODEL,
+        max_tokens: 16000,
         messages: [{ role: "user", content: prompt }],
       });
 
-      // Cast the response content to access the text
-      const englishNames = (response.content[0] as { text: string }).text
+      const englishNames = responseText(response)
         .trim()
         .split("\n")
         .map((name: string) => name.trim())

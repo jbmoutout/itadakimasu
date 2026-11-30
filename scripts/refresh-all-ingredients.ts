@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
-import { extractIngredientsFromUrl, ExtractedIngredient } from '../app/api/extract-ingredients/extractor';
+import { extractRecipeIngredients } from '../lib/import/extract';
+import type { ExtractedIngredient } from '../lib/import/normalize';
 import { normalizeQuantity, normalizeUnit, shouldIncludeIngredient } from '../lib/ingredients';
 import { syncIngredientSeasons } from '../lib/seasons/link';
 
@@ -31,7 +32,7 @@ async function refreshAllIngredients() {
       console.log(`Current ingredients: ${recipe.ingredients.length}`);
       
       // Extract ingredients from the URL
-      const extractedIngredients = await extractIngredientsFromUrl(recipe.url);
+      const { ingredients: extractedIngredients } = await extractRecipeIngredients(recipe);
       
       if (!extractedIngredients?.length) {
         console.log('No ingredients found for this recipe, skipping...');
