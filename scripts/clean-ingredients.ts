@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import Anthropic from "@anthropic-ai/sdk";
+import { CLAUDE_MODEL, responseText } from "../app/lib/anthropic";
 
 const prisma = new PrismaClient();
 const anthropic = new Anthropic({
@@ -9,8 +10,8 @@ const anthropic = new Anthropic({
 async function validateIngredient(name: string): Promise<boolean> {
   try {
     const response = await anthropic.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 1000,
+      model: CLAUDE_MODEL,
+      max_tokens: 16000,
       messages: [
         {
           role: "user",
@@ -35,8 +36,7 @@ async function validateIngredient(name: string): Promise<boolean> {
       ],
     });
 
-    // @ts-expect-error response format
-    const result = response.content[0].text.toLowerCase().trim();
+    const result = responseText(response).toLowerCase().trim();
     return result === "true";
   } catch (error) {
     console.error(`Error validating ingredient ${name}:`, error);
