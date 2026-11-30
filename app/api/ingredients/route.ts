@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma"
 import { NextResponse } from "next/server"
+import { syncIngredientSeasons } from "@/lib/seasons/link"
 
 export async function GET() {
   try {
@@ -41,6 +42,7 @@ export async function POST(request: Request) {
         defaultUnit,
       },
     })
+    await syncIngredientSeasons(prisma, ingredient)
 
     return NextResponse.json(ingredient)
   } catch (error) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordWeeklyPlanUsage } from "@/lib/weekly-plan-history";
 import { getUserId } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
   try {
@@ -25,7 +26,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Record the usage
+    // History joins Recipe for display, so another user's recipe id would
+    // leak its title/url/image back to the caller.
+    const recipe = await prisma.recipe.findFirst({
+      where: { id: recipeId, userId },
+      select: { id: true },
+    });
+    if (!recipe) {
+      return NextResponse.json({ error: "Recipe not found" }, { status: 404 });
+    }
+
     await recordWeeklyPlanUsage(userId, recipeId, status);
 
     return NextResponse.json({

@@ -117,11 +117,9 @@ export default function WeeklyPlannerPage() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50">
+    <main className="min-h-screen bg-white">
       <Header onLogout={handleLogout} />
-      <div className="container mx-auto px-4 py-8">
-        <WeeklyPlanner onAddToSavedList={handleAddToSavedList} />
-      </div>
+      <WeeklyPlanner onAddToSavedList={handleAddToSavedList} />
     </main>
   );
 }

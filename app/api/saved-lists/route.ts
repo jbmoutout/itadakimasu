@@ -163,7 +163,8 @@ export async function POST(request: Request) {
           },
           data: {
             recipes: {
-              connect: recipeIds.map((id: number) => ({ id })),
+              // Only recipes that passed the ownership filter above.
+              connect: recipes.map((recipe) => ({ id: recipe.id })),
             },
           },
           include: {
@@ -246,7 +247,8 @@ export async function POST(request: Request) {
           data: {
             userId,
             recipes: {
-              connect: recipeIds.map((id: number) => ({ id })),
+              // Only recipes that passed the ownership filter above.
+              connect: recipes.map((recipe) => ({ id: recipe.id })),
             },
           },
           include: {

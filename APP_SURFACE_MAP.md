@@ -8,7 +8,7 @@ Snapshot of the current product surface, architecture, and supporting pipelines 
 - React client-heavy pages
 - Prisma + PostgreSQL
 - JWT auth via `jose`
-- Anthropic Claude for extraction/planning
+- Anthropic Claude for ingredient extraction
 - Cheerio for metadata scraping
 - Playwright for seasonal-data scraping
 - Chrome extension for bookmark import
@@ -78,18 +78,20 @@ Route:
 
 Files:
 - `app/weekly-planner/page.tsx`
-- `app/components/recipes/WeeklyPlanner.tsx`
+- `app/components/recipes/WeeklyPlanner.tsx` — state, API calls, localStorage
+- `app/components/planner/PlanView.tsx`, `PlanRow.tsx`, `PlanHistory.tsx` — presentational
 
 Purpose:
-- Generate a 5-recipe weekly plan with Claude
+- Generate a 5-recipe weekly plan from the user's library (deterministic scoring, no LLM)
 - Show planner history
-- Accept or reject planner suggestions
-- Reset planner history
+- Add one or all recipes to the list, or swap one
+- Clear planner history
 
 Important behavior:
-- Accept writes planner history and adds the recipe to a saved list
-- Reject writes planner history and regenerates the full plan
-- There is also an alternatives API route, but the UI does not currently use it
+- Accept writes planner history and adds the recipe to a saved list; it stays in the plan
+- Swap replaces one recipe (kept ones stay), recorded as `rejected`
+- Each card lists perishables it shares with the rest of the week
+- The current plan persists in localStorage for 7 days
 
 ### 4. Auth Shell
 
@@ -159,9 +161,9 @@ Flow:
 
 Flow:
 1. User clicks Generate Plan
-2. `POST /api/weekly-planner` builds planner context and asks Claude for 5 recipes
+2. `POST /api/weekly-planner` scores every recipe (season + history + starred) and returns the top 5
 3. Accept calls `POST /api/weekly-plan-history` with `accepted`, then adds to saved list
-4. Reject calls `POST /api/weekly-plan-history` with `rejected`, then regenerates the full plan
+4. Swap calls `POST /api/weekly-planner/swap` with `{ planIds, replaceId }` and gets the updated plan back
 
 ### Bookmark Import Via Chrome Extension
 
@@ -241,12 +243,11 @@ This is currently the only fully chained import/enrichment path.
 
 - `POST /api/weekly-planner`
   - Body: `{ userId }`
-  - Generates a 5-recipe plan with Claude
+  - Builds a 5-recipe plan from the user's main dishes (no LLM call)
 
-- `POST /api/weekly-planner/alternatives`
-  - Body: `{ rejectedRecipeId, currentWeeklyPlan }`
-  - Generates 3 alternatives with Claude
-  - Present but not used by the UI
+- `POST /api/weekly-planner/swap`
+  - Body: `{ planIds: number[], replaceId: number }`
+  - Replaces one recipe, chosen against the kept ones; returns the full plan
 
 - `POST /api/weekly-plan-history`
   - Body: `{ userId, recipeId, status }`
@@ -350,18 +351,23 @@ Pipeline:
 ### 3. Weekly Planner Pipeline
 
 Files:
-- `app/api/weekly-planner/route.ts`
+- `app/api/weekly-planner/route.ts`, `app/api/weekly-planner/swap/route.ts`
+- `lib/planner/load.ts` — load candidates, filter, dedupe, format
+- `lib/planner/features.ts` — reuse keys, proteins, dish types, main-dish/plannable filters
+- `lib/planner/plan.ts` — greedy plan builder, shared-ingredient listing
+- `lib/planner/score.ts` — season score
 - `lib/weekly-plan-history.ts`
 - `lib/weekly-planner-weights.ts`
 
 Pipeline:
-1. Load user recipes with ingredients + seasons
-2. Load planner history
-3. Load checked legacy shopping-list items
-4. Compute weights
-5. Ask Claude for 5 recipes
-6. Store `suggested` history rows
-7. Return formatted planner cards
+1. Load all user recipes with ingredients + seasons
+2. Pool = main dishes only (drops sides, standalone sauces/dressings, how-tos, empty recipes), one per duplicated title
+3. Base score = history weight + season score (in-season produce +8 each, max 3; out-of-season -25 each; pantry/year-round neutral)
+   + health (`lib/planner/health.ts`): +3 per vegetable (max 3), -10 if none, -6 if deep-fried
+4. Pick 5 greedily: each pick adds +6 per perishable already in the plan (max 2; staples like onion/garlic/ginger/green onion don't count), -10 per repeated protein, -20 per repeated dish type (curry, noodle, rice bowl, deep-fried…), -20 per meat meal beyond 2, +8 for the first fish meal, plus 0–15 random jitter
+5. Store `suggested` history rows
+6. Pair each main with one optional side (`lib/planner/sides.ts`): side pool = plannable non-mains minus "Homemade …" components; favours sides that add vegetables to a light main (+10), reuse the week's perishables, are in season and not recently suggested; no soup with a noodle soup, no side twice; deterministic. Suggested sides are recorded as `suggested` so they rotate.
+7. Return planner cards with in/out-of-season lists, shared ingredients and the side
 
 Weights in `lib/weekly-planner-weights.ts`:
 - recently accepted: `-50`
@@ -373,16 +379,16 @@ Weights in `lib/weekly-planner-weights.ts`:
 ### 4. Seasonal Data Pipeline
 
 Files:
-- `scripts/scrape-mangerbouger.ts`
-- `scripts/ingest-seasonal-data.ts`
-- `scripts/seasonal-data.json`
-- `scripts/scraped-seasonal-data.json`
+- `lib/seasons/calendar.ts` — hand-curated France calendar, source of truth
+- `lib/seasons/match.ts` — ingredient name → calendar entry; in/out/neutral status
+- `lib/seasons/link.ts` — sync one ingredient's `IngredientSeason` rows
+- `scripts/link-seasons.ts` — `npm run seasons:link [-- --apply]`
+- `scripts/scrape-mangerbouger.ts` + `scripts/scraped-seasonal-data.json` — reference scrape only, no DB writes
 
 Pipeline:
-1. Scrape seasonal produce pages
-2. Translate names with Claude
-3. Upsert `Ingredient` and `IngredientSeason`
-4. Persist JSON references
+1. Edit `lib/seasons/calendar.ts` (optionally diff against a fresh scrape)
+2. `npm run seasons:link` to preview, `-- --apply` to write `IngredientSeason`
+3. New ingredients are linked automatically on creation (extractor, ingredients API, maintenance scripts)
 
 ### 5. Ingredient Maintenance Scripts
 
@@ -461,9 +467,7 @@ Routes import both patterns inconsistently.
 - `app/components/shopping/ShoppingList.tsx` appears unused
 - `app/components/recipes/RecipeList.tsx` appears unused
 - `POST /api/rating` duplicates star-toggle behavior
-- `POST /api/weekly-planner/alternatives` exists but is not wired into the UI
 - `ShoppingList` table plus `/api/last-shopping-list` and `/api/update-shopping-list` look like an older JSON-based list system
-- Weekly planner still reads checked ingredient context from legacy `ShoppingList`, not from current `SavedIngredient.checked`
 
 ## Important Structural Observations
 

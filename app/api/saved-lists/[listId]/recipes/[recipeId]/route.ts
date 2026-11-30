@@ -31,8 +31,8 @@ export async function DELETE(
     }
 
     // Get the recipe's ingredients
-    const recipe = await prisma.recipe.findUnique({
-      where: { id: recipeId },
+    const recipe = await prisma.recipe.findFirst({
+      where: { id: recipeId, userId },
       include: {
         ingredients: {
           include: {
