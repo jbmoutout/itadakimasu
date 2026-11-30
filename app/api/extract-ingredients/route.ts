@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "../../lib/prisma";
 import { shouldIncludeIngredient } from "../../../lib/ingredients";
 import { syncIngredientSeasons } from "@/lib/seasons/link";
+import { getUserId } from "@/lib/auth";
 import anthropic from "../../lib/anthropic";
 import * as cheerio from "cheerio";
 
@@ -25,8 +26,8 @@ export async function POST(request: Request) {
       const { recipeId } = await request.json();
 
       await sendLog("Fetching recipe from database...");
-      const recipe = await prisma.recipe.findUnique({
-        where: { id: recipeId },
+      const recipe = await prisma.recipe.findFirst({
+        where: { id: recipeId, userId: getUserId(request) },
       });
 
       if (!recipe) {

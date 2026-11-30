@@ -47,7 +47,8 @@ export async function POST(
       where: { id: parseInt(params.listId) },
       data: {
         recipes: {
-          connect: recipeIds.map((id: number) => ({ id })),
+          // Only recipes that passed the ownership filter above.
+          connect: recipes.map((recipe) => ({ id: recipe.id })),
         },
       },
     });

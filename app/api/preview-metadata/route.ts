@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import { prisma } from '../../lib/prisma';
+import { getUserId } from '@/lib/auth';
 
 
 export async function GET(request: Request) {
@@ -19,8 +20,9 @@ export async function GET(request: Request) {
     
     if (recipeId) {
       try {
-        await prisma.recipe.update({
-          where: { id: parseInt(recipeId) },
+        // updateMany so the ownership filter applies; 0 rows if not the caller's.
+        await prisma.recipe.updateMany({
+          where: { id: parseInt(recipeId), userId: getUserId(request) },
           data: {
             title: metadata.title || null,
             description: metadata.description || null,
