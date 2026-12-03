@@ -2,14 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordWeeklyPlanUsage, cleanupWeeklyPlanHistory } from "@/lib/weekly-plan-history";
 import { getUserId } from "@/lib/auth";
-import { loadPlannerRecipes, formatPlan, suggestSides } from "@/lib/planner/load";
-import { buildPlan } from "@/lib/planner/plan";
-import { WEEKLY_PLANNER_WEIGHTS } from "@/lib/weekly-planner-weights";
+import { loadPlannerRecipes, formatPlan } from "@/lib/planner/load";
+import { planWeek } from "@/lib/planner/plan";
 
 /**
  * Suggest this week's recipes from the user's own library: season + history
  * + starred + healthy mix, built greedily so the week reuses perishables and
- * varies proteins and dish types, each with an optional side. No LLM call.
+ * varies proteins and dish types, plus one side dish. No LLM call.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -26,20 +25,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "No recipes found" }, { status: 404 });
     }
 
-    const plan = buildPlan(pool, WEEKLY_PLANNER_WEIGHTS.recipesPerWeek);
-    const sideSuggestions = suggestSides(plan, sides);
-
-    // Sides are recorded too, so the "recently suggested" weight rotates them.
-    const suggestedIds = [
-      ...plan.map((p) => p.id),
-      ...Array.from(sideSuggestions.values()).map((s) => s.side.id),
-    ];
-    await Promise.all(
-      suggestedIds.map((id) => recordWeeklyPlanUsage(userId, id, "suggested"))
-    );
+    const plan = planWeek(pool, sides);
+    await Promise.all(plan.map((p) => recordWeeklyPlanUsage(userId, p.id, "suggested")));
 
     return NextResponse.json({
-      recipes: formatPlan(plan, month, sideSuggestions),
+      recipes: formatPlan(plan, month),
       totalRecipes: pool.length,
     });
   } catch (error) {

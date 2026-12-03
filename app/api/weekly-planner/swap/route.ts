@@ -2,15 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { recordWeeklyPlanUsage } from "@/lib/weekly-plan-history";
 import { getUserId } from "@/lib/auth";
-import { loadPlannerRecipes, formatPlan, suggestSides } from "@/lib/planner/load";
+import { loadPlannerRecipes, formatPlan } from "@/lib/planner/load";
 import { buildPlan } from "@/lib/planner/plan";
+import { pickSide } from "@/lib/planner/sides";
 
 const MAX_PLAN_SIZE = 14;
 
 /**
  * Replace one recipe of the current plan, keeping the others in place.
- * The replacement is chosen against the kept recipes, so it reuses their
- * perishables and avoids their proteins/dish types.
+ * A main is replaced by a main chosen against the kept recipes (reusing
+ * their perishables, avoiding their proteins/dish types); the side dish by
+ * another side chosen against the kept mains.
  *
  * Body: { planIds: number[], replaceId: number }
  * Returns the full updated plan (shares change when one recipe changes).
@@ -46,11 +48,16 @@ export async function POST(request: NextRequest) {
     const kept = current.filter((r) => r.id !== replaceId);
     const inPlan = new Set(planIds as number[]);
 
-    const [replacement] = buildPlan(
-      pool.filter((c) => !inPlan.has(c.id)),
-      1,
-      { kept }
-    );
+    const replacement = byId.get(replaceId as number)?.isSide
+      ? pickSide(
+          sides.filter((c) => !inPlan.has(c.id)),
+          kept.filter((r) => !r.isSide)
+        )
+      : buildPlan(
+          pool.filter((c) => !inPlan.has(c.id)),
+          1,
+          { kept }
+        )[0];
     if (!replacement) {
       return NextResponse.json({ error: "No other recipes to swap in" }, { status: 409 });
     }
@@ -62,7 +69,7 @@ export async function POST(request: NextRequest) {
       recordWeeklyPlanUsage(userId, replacement.id, "suggested"),
     ]);
 
-    return NextResponse.json({ recipes: formatPlan(plan, month, suggestSides(plan, sides)) });
+    return NextResponse.json({ recipes: formatPlan(plan, month) });
   } catch (error) {
     console.error("Error swapping weekly plan recipe:", error);
     return NextResponse.json({ error: "Failed to swap recipe" }, { status: 500 });

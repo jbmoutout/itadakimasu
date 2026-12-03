@@ -50,8 +50,8 @@ export function PlanView({
       <section className="px-4 py-10 sm:px-6">
         <h1 className="text-xl font-semibold text-gray-900">This week</h1>
         <p className="mt-2 max-w-md text-gray-600">
-          Get five recipes from your library, chosen for what&rsquo;s in season in {monthName} and
-          for ingredients they can share.
+          Get four mains and a side dish from your library, chosen for what&rsquo;s in season in{" "}
+          {monthName} and for ingredients they can share.
         </p>
         <Button onClick={onGenerate} disabled={isGenerating} className="mt-6">
           {isGenerating ? "Planning…" : "Plan the week"}
@@ -65,7 +65,6 @@ export function PlanView({
     );
   }
 
-  // Counts are about the week's mains; sides are optional extras.
   const remaining = plan.filter((r) => !addedIds.has(r.id));
   const addedCount = plan.length - remaining.length;
   const locked = pending !== null || isGenerating;
@@ -102,9 +101,6 @@ export function PlanView({
             locked={locked}
             onAdd={() => onAdd(recipe.id)}
             onSwap={() => onSwap(recipe.id)}
-            sideAdded={recipe.side ? addedIds.has(recipe.side.id) : false}
-            sidePending={Boolean(recipe.side && pending?.recipeId === recipe.side.id)}
-            onAddSide={() => recipe.side && onAdd(recipe.side.id)}
           />
         ))}
       </ul>

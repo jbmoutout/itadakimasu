@@ -1,38 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { pairSides, scorePairing, MainForSide, SideCandidate } from "./sides";
+import { pickSide, sideFit, SideCandidate, WeekMain } from "./sides";
+import { planWeek } from "./plan";
 import { dishTypesOf, isSideDish, proteinsOf } from "./features";
 import { WEEKLY_PLANNER_WEIGHTS as W } from "../weekly-planner-weights";
 
 const map = (...names: string[]) => new Map(names.map((n) => [n, n]));
+const noJitter = () => 0;
 
-const main = (
-  id: number,
-  title: string,
-  vegetables: string[] = [],
-  reuse: string[] = [],
-): MainForSide => ({
-  id,
+const main = (vegetables: string[] = [], reuse: string[] = []): WeekMain => ({
   vegetables: map(...vegetables),
   reuse: map(...reuse),
-  dishTypes: dishTypesOf(title),
 });
 
 const side = (
   id: number,
-  title: string,
-  {
-    score = 30,
-    vegetables = [] as string[],
-    reuse = [] as string[],
-    inSeason = [] as string[],
-  } = {},
+  { sideScore = 30, vegetables = [] as string[], reuse = [] as string[] } = {},
 ): SideCandidate => ({
   id,
-  score,
+  sideScore,
   vegetables: map(...vegetables),
   reuse: map(...reuse),
-  dishTypes: dishTypesOf(title),
-  inSeason,
 });
 
 describe("isSideDish", () => {
@@ -57,71 +44,60 @@ describe("isSideDish", () => {
   });
 });
 
-describe("scorePairing", () => {
-  it("favours a vegetable side for a main with little vegetable, and says so", () => {
-    const gyudon = main(1, "Gyudon (Japanese Beef Rice Bowl)", ["onion"]);
-    const ohitashi = side(2, "Spinach Ohitashi", {
-      vegetables: ["spinach"],
-      inSeason: ["spinach"],
-    });
-    const tamagoyaki = side(3, "Tamagoyaki");
-    const withVeg = scorePairing(gyudon, ohitashi, new Set());
-    expect(withVeg.reason).toBe("adds spinach");
-    expect(withVeg.value).toBeGreaterThan(scorePairing(gyudon, tamagoyaki, new Set()).value);
+describe("sideFit", () => {
+  const week = [main(["onion", "carrot"], ["daikon"]), main(["cabbage"])];
+
+  it("counts vegetables the week's mains don't have, capped", () => {
+    expect(sideFit(side(1, { sideScore: 0, vegetables: ["spinach"] }), week)).toBe(
+      W.sideNewVegetableBonus,
+    );
+    expect(sideFit(side(1, { sideScore: 0, vegetables: ["carrot", "cabbage"] }), week)).toBe(0);
+    const many = side(1, { sideScore: 0, vegetables: ["a", "b", "c", "d", "e"] });
+    expect(sideFit(many, week)).toBe(W.vegetableMaxCounted * W.sideNewVegetableBonus);
   });
 
-  it("mentions a perishable the week already buys", () => {
-    const salmon = main(1, "Miso Butter Salmon", ["shimeji", "shiitake"]);
-    const namasu = side(2, "Namasu (Daikon and Carrot Salad)", {
-      vegetables: ["daikon", "carrot"],
-      reuse: ["daikon"],
-    });
-    expect(scorePairing(salmon, namasu, new Set(["daikon"])).reason).toBe("uses the daikon too");
+  it("rewards perishables the week already buys", () => {
+    expect(sideFit(side(1, { sideScore: 0, reuse: ["daikon"] }), week)).toBe(W.reuseBonus);
   });
 
-  it("doesn't pair a soup with a noodle soup, but does with a stir-fried noodle dish", () => {
-    const misoSoup = side(2, "Spinach and Mushroom Miso Soup", { vegetables: ["spinach"] });
-    const kakeUdon = main(1, "Udon Noodle Soup (Kake Udon)");
-    const nikomiUdon = main(1, "Miso Nikomi Udon");
-    const yakiUdon = main(1, "Yaki Udon (Stir-Fried Udon Noodles)");
-    const penalty = (m: MainForSide) =>
-      scorePairing(yakiUdon, misoSoup, new Set()).value -
-      scorePairing(m, misoSoup, new Set()).value;
-    expect(penalty(kakeUdon)).toBe(-W.sameDishTypePenalty);
-    expect(penalty(nikomiUdon)).toBe(-W.sameDishTypePenalty);
+  it("starts from the side's own history + season score", () => {
+    expect(sideFit(side(1, { sideScore: -10 }), week)).toBe(-10);
   });
 });
 
-describe("pairSides", () => {
-  it("gives each main a different side, best pairs first", () => {
-    const mains = [
-      main(1, "Gyudon", ["onion"]),
-      main(2, "Keema Curry", ["onion", "carrot", "celery"]),
-    ];
-    const sides = [
-      side(10, "Spinach Ohitashi", { vegetables: ["spinach"] }),
-      side(11, "Celery Sunomono", { vegetables: ["celery"] }),
-    ];
-    const pairs = pairSides(mains, sides);
-    expect(pairs.get(1)?.sideId).toBe(10);
-    expect(pairs.get(2)?.sideId).toBe(11);
+describe("pickSide", () => {
+  it("picks the side that adds most to the week", () => {
+    const week = [main(["spinach"])];
+    const gomaae = side(1, { vegetables: ["spinach"] });
+    const namasu = side(2, { vegetables: ["daikon", "carrot"] });
+    expect(pickSide([gomaae, namasu], week, noJitter)?.id).toBe(2);
   });
 
-  it("leaves a main without a side rather than reusing one or pairing badly", () => {
-    const mains = [main(1, "Gyudon", ["onion"]), main(2, "Oyakodon", ["onion"])];
-    const pairs = pairSides(mains, [side(10, "Spinach Ohitashi", { vegetables: ["spinach"] })]);
-    expect(pairs.size).toBe(1);
+  it("returns null when there are no sides", () => {
+    expect(pickSide([], [main()], noJitter)).toBeNull();
+  });
+});
 
-    const poor = side(11, "Japanese Pickled Cabbage", { score: W.sideMinScore - 50 });
-    expect(pairSides([main(3, "Karaage")], [poor]).size).toBe(0);
+describe("planWeek", () => {
+  const mains = Array.from({ length: 8 }, (_, i) => ({
+    id: i + 1,
+    score: 0,
+    reuse: new Map<string, string>(),
+    proteins: new Set<string>(),
+    dishTypes: new Set<string>(),
+    vegetables: new Map<string, string>(),
+  }));
+
+  it("is the week's mains plus one side, side last", () => {
+    const plan = planWeek(mains, [side(100), side(101)], noJitter);
+    expect(plan).toHaveLength(W.recipesPerWeek);
+    expect(plan.filter((r) => r.id >= 100)).toHaveLength(1);
+    expect(plan[plan.length - 1].id).toBeGreaterThanOrEqual(100);
   });
 
-  it("is deterministic", () => {
-    const mains = [main(1, "Gyudon", ["onion"]), main(2, "Teriyaki Salmon")];
-    const sides = [
-      side(10, "Namasu", { vegetables: ["daikon"] }),
-      side(11, "Gomaae", { vegetables: ["spinach"] }),
-    ];
-    expect(pairSides(mains, sides)).toEqual(pairSides(mains, sides));
+  it("is all mains when the library has no sides", () => {
+    const plan = planWeek(mains, [], noJitter);
+    expect(plan).toHaveLength(W.recipesPerWeek);
+    expect(plan.every((r) => r.id < 100)).toBe(true);
   });
 });

@@ -24,7 +24,11 @@ function loadStoredPlan(): StoredPlan | null {
       return null;
     }
     // Plans saved by an older version of this page: drop rather than crash.
-    if (stored.recipes.some((r) => !Array.isArray(r.shares) || !Array.isArray(r.inSeason))) {
+    if (
+      stored.recipes.some(
+        (r) => !Array.isArray(r.shares) || !Array.isArray(r.inSeason) || !r.kind,
+      )
+    ) {
       return null;
     }
     return stored;
