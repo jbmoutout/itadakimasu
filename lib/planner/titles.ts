@@ -15,13 +15,3 @@ export function displayTitle(title: string | null | undefined): string {
   for (let i = 0; i < 2; i++) t = t.replace(SITE_SUFFIX, "");
   return t.replace(/\s+/g, " ").trim() || "Untitled recipe";
 }
-
-/** Short name where space is tight: "Namasu", not the full bilingual title. */
-export function shortTitle(title: string | null | undefined): string {
-  const short = displayTitle(title)
-    .replace(/\([^)]*\)/g, " ")
-    .replace(/[　-ヿ㐀-鿿＀-￯]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return short || displayTitle(title);
-}

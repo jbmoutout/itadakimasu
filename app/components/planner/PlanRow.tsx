@@ -2,7 +2,7 @@
 
 import { Check, RefreshCw, Star } from "lucide-react";
 import type { PlannedRecipe } from "@/lib/planner/load";
-import { displayTitle, shortTitle } from "@/lib/planner/titles";
+import { displayTitle } from "@/lib/planner/titles";
 import { Button } from "@/components/ui/button";
 
 interface PlanRowProps {
@@ -14,72 +14,6 @@ interface PlanRowProps {
   locked: boolean;
   onAdd: () => void;
   onSwap: () => void;
-  sideAdded: boolean;
-  sidePending: boolean;
-  onAddSide: () => void;
-}
-
-type Side = NonNullable<PlannedRecipe["side"]>;
-
-function SideSuggestion({
-  side,
-  added,
-  pending,
-  disabled,
-  onAdd,
-}: {
-  side: Side;
-  added: boolean;
-  pending: boolean;
-  disabled: boolean;
-  onAdd: () => void;
-}) {
-  const reason = side.reason ? side.reason[0].toUpperCase() + side.reason.slice(1) : null;
-  return (
-    <div className="mt-3 flex items-center gap-3 rounded-lg bg-gray-50 py-2 pl-2 pr-1">
-      {side.image ? (
-        // eslint-disable-next-line @next/next/no-img-element -- remote recipe images from arbitrary hosts
-        <img
-          src={side.image}
-          alt=""
-          className="h-10 w-10 shrink-0 rounded-md bg-gray-100 object-cover"
-        />
-      ) : (
-        <div className="h-10 w-10 shrink-0 rounded-md bg-gray-100" />
-      )}
-      <div className="min-w-0 flex-1 text-sm leading-snug">
-        <p className="text-gray-900">
-          <span className="text-gray-500">With </span>
-          <a
-            href={side.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
-          >
-            {shortTitle(side.title)}
-          </a>
-        </p>
-        {reason && <p className="text-gray-500">{reason}</p>}
-      </div>
-      {added ? (
-        <span className="inline-flex h-8 shrink-0 items-center gap-1 px-2 text-sm text-gray-500">
-          <Check className="h-4 w-4 text-green-600" aria-hidden="true" />
-          Added
-        </span>
-      ) : (
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={onAdd}
-          disabled={disabled}
-          aria-label={`Add ${shortTitle(side.title)} to list`}
-          className="shrink-0 text-gray-700"
-        >
-          {pending ? "Adding…" : "Add"}
-        </Button>
-      )}
-    </div>
-  );
 }
 
 export function PlanRow({
@@ -89,9 +23,6 @@ export function PlanRow({
   locked,
   onAdd,
   onSwap,
-  sideAdded,
-  sidePending,
-  onAddSide,
 }: PlanRowProps) {
   const title = displayTitle(recipe.title);
   const disabled = pending !== null || locked;
@@ -135,6 +66,7 @@ export function PlanRow({
         </a>
 
         <div className="mt-1 space-y-0.5 text-sm">
+          {recipe.kind === "side" && <p className="text-gray-500">Side dish</p>}
           {recipe.inSeason.length > 0 && (
             <p className="text-green-700">In season: {recipe.inSeason.join(", ")}</p>
           )}
@@ -181,16 +113,6 @@ export function PlanRow({
             </>
           )}
         </div>
-
-        {recipe.side && (
-          <SideSuggestion
-            side={recipe.side}
-            added={sideAdded}
-            pending={sidePending}
-            disabled={pending !== null || sidePending || locked}
-            onAdd={onAddSide}
-          />
-        )}
       </div>
     </li>
   );

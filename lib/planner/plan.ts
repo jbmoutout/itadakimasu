@@ -1,5 +1,6 @@
 import { WEEKLY_PLANNER_WEIGHTS as W } from "../weekly-planner-weights";
 import { weekBalanceAdjustment } from "./health";
+import { pickSide, SideCandidate, WeekMain } from "./sides";
 
 export interface PlanCandidate {
   id: number;
@@ -71,6 +72,21 @@ export function buildPlan<T extends PlanCandidate>(
     added.push(best);
   }
   return added;
+}
+
+/**
+ * A new week: `recipesPerWeek` recipes, one of them a side dish picked to
+ * complement the mains (all mains if there are no sides). Side last.
+ */
+export function planWeek<T extends PlanCandidate & WeekMain, S extends SideCandidate>(
+  mains: T[],
+  sides: S[],
+  random: () => number = Math.random,
+): Array<T | S> {
+  const mainCount = W.recipesPerWeek - (sides.length > 0 ? 1 : 0);
+  const plan = buildPlan(mains, mainCount, { random });
+  const side = pickSide(sides, plan, random);
+  return side ? [...plan, side] : plan;
 }
 
 export interface SharedIngredient {

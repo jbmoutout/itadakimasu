@@ -29,14 +29,14 @@ export const WEEKLY_PLANNER_WEIGHTS = {
   extraMeatMealPenalty: -20, // …each one beyond that
   firstFishBonus: 8, // First fish/seafood meal of the week
 
-  // Side dishes (see lib/planner/sides.ts)
-  sideFillsVegetableGapBonus: 10, // Side brings vegetables to a main with ≤1
-  sideMinScore: 0, // Below this a main gets no side suggestion
+  // The week's side dish (see lib/planner/sides.ts)
+  sideNewVegetableBonus: 5, // Each vegetable the week's mains don't have (max vegetableMaxCounted)
 
   // Random 0..N added to each score so regenerating gives a different week
   randomJitter: 15,
 
-  // How many recipes a plan suggests
+  // How many recipes a plan suggests: one is a side dish when the library
+  // has any, the rest are mains
   recipesPerWeek: 5,
 
   // History settings

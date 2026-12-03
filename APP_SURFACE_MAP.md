@@ -365,10 +365,10 @@ Pipeline:
 2. Pool = main dishes only (drops sides, standalone sauces/dressings, how-tos, empty recipes), one per duplicated title
 3. Base score = history weight + season score (in-season produce +8 each, max 3; out-of-season -25 each; pantry/year-round neutral)
    + health (`lib/planner/health.ts`): +3 per vegetable (max 3), -10 if none, -6 if deep-fried
-4. Pick 5 greedily: each pick adds +6 per perishable already in the plan (max 2; staples like onion/garlic/ginger/green onion don't count), -10 per repeated protein, -20 per repeated dish type (curry, noodle, rice bowl, deep-fried…), -20 per meat meal beyond 2, +8 for the first fish meal, plus 0–15 random jitter
-5. Store `suggested` history rows
-6. Pair each main with one optional side (`lib/planner/sides.ts`): side pool = plannable non-mains minus "Homemade …" components; favours sides that add vegetables to a light main (+10), reuse the week's perishables, are in season and not recently suggested; no soup with a noodle soup, no side twice; deterministic. Suggested sides are recorded as `suggested` so they rotate.
-7. Return planner cards with in/out-of-season lists, shared ingredients and the side
+4. Pick 4 mains greedily (5 if the library has no side dishes): each pick adds +6 per perishable already in the plan (max 2; staples like onion/garlic/ginger/green onion don't count), -10 per repeated protein, -20 per repeated dish type (curry, noodle, rice bowl, deep-fried…), -20 per meat meal beyond 2, +8 for the first fish meal, plus 0–15 random jitter
+5. Add one side dish as the 5th recipe (`lib/planner/sides.ts`): side pool = plannable non-mains minus "Homemade …" components; score = history + season, +5 per vegetable the mains don't have (max 3), +6 per perishable shared with them (max 2), plus jitter
+6. Store `suggested` history rows for all 5
+7. Return planner cards (`kind: "main" | "side"`) with in/out-of-season lists and shared ingredients. Swapping the side brings another side; swapping a main brings another main
 
 Weights in `lib/weekly-planner-weights.ts`:
 - recently accepted: `-50`

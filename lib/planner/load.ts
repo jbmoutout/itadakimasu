@@ -12,7 +12,6 @@ import {
 } from "./features";
 import { recipeHealthScore } from "./health";
 import { PlanCandidate, sharedIngredients } from "./plan";
-import { pairSides } from "./sides";
 import { ingredientSeason, seasonScore, summarizeSeason, SeasonSummary } from "./score";
 
 export interface PlannerRecipe extends PlanCandidate {
@@ -28,13 +27,10 @@ export interface PlannerRecipe extends PlanCandidate {
   season: SeasonSummary;
   historyReason: string;
   vegetables: Map<string, string>;
-  /** Score as a side: history + season (vegetables are scored per pairing). */
+  /** Score as a side: history + season (vegetables are scored against the week). */
   sideScore: number;
-}
-
-export interface SideSuggestion {
-  side: PlannerRecipe;
-  reason: string;
+  /** A side dish rather than a main (see isSideDish). */
+  isSide: boolean;
 }
 
 function dedupeByTitle(candidates: PlannerRecipe[]): PlannerRecipe[] {
@@ -121,51 +117,28 @@ export async function loadPlannerRecipes(
       dishTypes,
       vegetables,
       sideScore: (weight?.weight ?? 0) + seasonScore(season),
+      isSide: isSideDish(recipe.title ?? "", proteins, dishTypes),
     };
   });
 
   const plannable = all.filter((c) => isPlannable(c.recipe.title, c.ingredients.length));
   const isMain = (c: PlannerRecipe) => isMainDish(c.recipe.title!, c.proteins, c.dishTypes);
-  const isSide = (c: PlannerRecipe) => isSideDish(c.recipe.title!, c.proteins, c.dishTypes);
 
   return {
     byId: new Map(all.map((c) => [c.id, c])),
     pool: dedupeByTitle(plannable.filter(isMain)),
-    sides: dedupeByTitle(plannable.filter(isSide)),
+    sides: dedupeByTitle(plannable.filter((c) => c.isSide)),
   };
 }
 
-/** One optional side per main (see lib/planner/sides.ts). */
-export function suggestSides(
-  plan: PlannerRecipe[],
-  sides: PlannerRecipe[]
-): Map<number, SideSuggestion> {
-  const byId = new Map(sides.map((s) => [s.id, s]));
-  const pairs = pairSides(
-    plan,
-    sides.map((s) => ({ ...s, score: s.sideScore, inSeason: s.season.inSeason }))
-  );
-  const result = new Map<number, SideSuggestion>();
-  pairs.forEach(({ sideId, reason }, mainId) => {
-    result.set(mainId, { side: byId.get(sideId)!, reason });
-  });
-  return result;
-}
-
-/**
- * API shape for a plan, including what each recipe shares with the others
- * and its optional side.
- */
-export function formatPlan(
-  plan: PlannerRecipe[],
-  month: number,
-  sides: Map<number, SideSuggestion> = new Map()
-) {
+/** API shape for a plan, including what each recipe shares with the others. */
+export function formatPlan(plan: PlannerRecipe[], month: number) {
   const shares = sharedIngredients(plan);
   const titleOf = new Map(plan.map((p) => [p.id, p.recipe.title || "Untitled Recipe"]));
 
-  return plan.map(({ recipe, ingredients, season, historyReason }) => ({
+  return plan.map(({ recipe, ingredients, season, historyReason, isSide }) => ({
     id: recipe.id,
+    kind: isSide ? ("side" as const) : ("main" as const),
     title: recipe.title || "Untitled Recipe",
     description: recipe.description || "",
     image: recipe.image,
@@ -186,21 +159,8 @@ export function formatPlan(
       name: s.name,
       with: s.withIds.map((id) => titleOf.get(id)!),
     })),
-    side: sideOf(sides.get(recipe.id)),
     reasoning: describe(season, recipe.starred, historyReason),
   }));
-}
-
-function sideOf(suggestion: SideSuggestion | undefined) {
-  if (!suggestion) return null;
-  const { side, reason } = suggestion;
-  return {
-    id: side.id,
-    title: side.recipe.title || "Untitled Recipe",
-    url: side.recipe.url,
-    image: side.recipe.image,
-    reason,
-  };
 }
 
 export type PlannedRecipe = ReturnType<typeof formatPlan>[number];
