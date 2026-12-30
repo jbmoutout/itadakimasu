@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from "@/lib/prisma";
-import { normalizeQuantity, normalizeUnit, shouldIncludeIngredient } from '../../../lib/ingredients';
+import { finalizeIngredients } from '@/lib/import/extract';
+import { normalizeRawIngredient } from '@/lib/import/normalize';
+import { saveRecipeIngredients } from '@/lib/import/save';
 import { getUserId } from '@/lib/auth';
 import { Prisma } from '@prisma/client';
 
@@ -82,67 +84,27 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { url, title, description, image, ingredients } = body;
 
-    // Filter out excluded ingredients and normalize quantities and units
-    const validIngredients = ingredients
-      ? ingredients
-          .filter((ing: { name: string }) => shouldIncludeIngredient(ing.name))
-          .map((ing: { name: string; quantity: number | string; unit: string }) => ({
-            ...ing,
-            name: ing.name.trim(),
-            quantity: normalizeQuantity(ing.quantity),
-            unit: normalizeUnit(ing.unit),
-          }))
-      : [];
+    const { id } = await prisma.recipe.create({
+      data: { url, title, description, image, userId },
+    });
+    // Same clean-up as an import, so names line up with the rest of the library.
+    const cleaned = finalizeIngredients(
+      (ingredients ?? []).map(
+        (ing: { name: string; quantity?: number | string | null; unit?: string | null }) =>
+          normalizeRawIngredient({
+            name: ing.name,
+            amount: String(ing.quantity ?? ""),
+            unit: ing.unit ?? "",
+            notes: "",
+          })
+      )
+    );
+    if (cleaned.length > 0) await saveRecipeIngredients(prisma, id, cleaned);
 
-    const recipe = await prisma.recipe.create({
-      data: {
-        url,
-        title,
-        description,
-        image,
-        userId: userId,
-        ingredients: {
-          create: await Promise.all(
-            validIngredients.map(async (ing: { name: string; quantity: number; unit: string }) => {
-              // Try to find existing ingredient first (case-insensitive)
-              const existingIngredient = await prisma.ingredient.findFirst({
-                where: {
-                  name: {
-                    equals: ing.name,
-                    mode: 'insensitive',
-                  },
-                },
-              });
-
-              return {
-                quantity: ing.quantity,
-                unit: ing.unit,
-                ingredient: {
-                  connectOrCreate: {
-                    where: {
-                      id: existingIngredient?.id || -1,
-                    },
-                    create: {
-                      name: ing.name,
-                      defaultUnit: ing.unit,
-                    },
-                  },
-                },
-              };
-            })
-          ),
-        },
-      },
+    const recipe = await prisma.recipe.findUnique({
+      where: { id },
       include: {
-        ingredients: {
-          include: {
-            ingredient: {
-              include: {
-                seasons: true
-              }
-            },
-          },
-        },
+        ingredients: { include: { ingredient: { include: { seasons: true } } } },
       },
     });
 

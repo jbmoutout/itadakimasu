@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseStructuredIngredients, splitIngredientLine } from "./structured";
+import { normalizeUnit } from "../ingredients";
 import { cleanIngredientName, normalizeRawIngredient, parseAmount } from "./normalize";
 import { finalizeIngredients, isExcludedIngredient } from "./extract";
 import { ingredientSection } from "./claude";
@@ -108,10 +109,47 @@ describe("cleanIngredientName", () => {
     ["ground pork", "ground pork"],
     ["dried shiitake mushrooms", "dried shiitake mushroom"],
     ["topping of your choice", ""],
-    ["crushed red pepper (red pepper flakes)", "red pepper flake"],
+    ["crushed red pepper (red pepper flakes)", "chili flake"],
     ["Frozen udon noodles for 1", "udon noodle"],
     ["frozen green peas", "pea"],
     ["real crabmeat", "crabmeat"],
+    // Same product, other names
+    ["soba noodles", "soba noodle"],
+    ["dried soba noodles (buckwheat noodles)", "soba noodle"],
+    ["udon", "udon noodle"],
+    ["Spring onions, chopped", "green onion"],
+    ["prawns", "shrimp"],
+    ["capsicum", "bell pepper"],
+    ["Chilli flakes", "chili flake"],
+    ["crispy chilli oil", "crispy chili oil"],
+    ["Minced Meat", "ground meat"],
+    ["pork mince", "ground pork"],
+    ["minced beef", "ground beef"],
+    ["minced garlic", "garlic"],
+    ["Toban Djan", "doubanjiang"],
+    ["shichimi (Japanese seven spice)", "shichimi togarashi"],
+    ["daikon radish", "daikon"],
+    ["la yu", "chili oil"],
+    ["yoghurt", "yogurt"],
+    ["jasmine rice", "jasmine rice"],
+    ["Greek yoghurt", "greek yogurt"],
+    // French
+    ["gousses d’ail", "garlic"],
+    ["de porc haché", "ground pork"],
+    ["de fécule de maïs", "corn starch"],
+    ["jaune d’œuf", "egg"],
+    ["des oignons", "onion"],
+    ["huile d'olive", "olive oil"],
+    ["haricots verts", "green bean"],
+    ["sel", "salt"],
+    // Badly cut lines, and names that don't say what to buy
+    ["pc whole cloves", "clove"],
+    ["to tablespoon", ""],
+    ["yellow", ""],
+    ["pod green", ""],
+    ["vegetables", "vegetable"],
+    ["Sauce", ""],
+    ["whole milk", "milk"],
   ])("%s → %s", (raw, expected) => {
     expect(cleanIngredientName(raw)).toBe(expected);
   });
@@ -137,7 +175,37 @@ describe("parseAmount", () => {
     );
     expect(
       normalizeRawIngredient({ amount: "2", unit: "leaves", name: "green cabbage", notes: "" }),
-    ).toEqual({ name: "cabbage", quantity: 2, unit: "leaves" });
+    ).toEqual({ name: "cabbage", quantity: 2, unit: "leaf" });
+  });
+});
+
+describe("units", () => {
+  it.each([
+    ["Cloves", "clove"],
+    ["inches", "inch"],
+    ["lbs", "lb"],
+    ["(5-oz) can", "can"],
+    ["heaping tsp", "tsp"],
+    ["small bunch", "bunch"],
+    ["cuillère à soupe", "tbsp"],
+    ["gousses", "clove"],
+    ["servings", "serving"],
+    ["splash", "splash"],
+    ["", ""],
+  ])("%s → %s", (unit, expected) => {
+    expect(normalizeUnit(unit)).toBe(expected);
+  });
+
+  it("reads a unit written in the amount", () => {
+    const raw = { unit: "", name: "ground pork", notes: "" };
+    expect(normalizeRawIngredient({ ...raw, amount: "350g/0.8lb" })).toMatchObject({
+      quantity: 350,
+      unit: "g",
+    });
+    expect(normalizeRawIngredient({ ...raw, amount: "A pinch of" })).toMatchObject({
+      quantity: 1,
+      unit: "pinch",
+    });
   });
 });
 
@@ -149,19 +217,25 @@ describe("finalizeIngredients", () => {
     expect(isExcludedIngredient("red bell pepper")).toBe(false);
   });
 
-  it("merges repeats: same unit adds up, different unit keeps the first", () => {
+  it("merges repeats: amounts add up when units convert, else the first stays", () => {
     expect(
       finalizeIngredients([
         { name: "ginger", quantity: 5, unit: "slice" },
         { name: "ginger", quantity: 1, unit: "slice" },
         { name: "milk", quantity: 0.5, unit: "cup" },
         { name: "milk", quantity: 1, unit: "tbsp" },
+        { name: "garlic", quantity: 2, unit: "clove" },
+        { name: "garlic", quantity: 1, unit: "tsp" },
+        { name: "egg", quantity: null, unit: null },
+        { name: "egg", quantity: 2, unit: null },
         { name: "", quantity: 1, unit: null },
         { name: "water", quantity: 2, unit: "cup" },
       ]),
     ).toEqual([
       { name: "ginger", quantity: 6, unit: "slice" },
-      { name: "milk", quantity: 0.5, unit: "cup" },
+      { name: "milk", quantity: 0.56, unit: "cup" },
+      { name: "garlic", quantity: 2, unit: "clove" },
+      { name: "egg", quantity: 2, unit: null },
     ]);
   });
 });

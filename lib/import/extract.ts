@@ -1,4 +1,5 @@
 import { EXCLUDED_INGREDIENTS } from "../ingredients";
+import { addUp } from "../lists/ingredients";
 import { extractWithClaude, ingredientSection } from "./claude";
 import { FetchedPage, fetchRecipePage } from "./fetch";
 import { cleanIngredientName, ExtractedIngredient, normalizeRawIngredient } from "./normalize";
@@ -28,7 +29,7 @@ export function isExcludedIngredient(name: string): boolean {
 /**
  * Drop empty and excluded names, and merge repeats (soy sauce in both the
  * noodles and the sauce): the DB keeps one row per ingredient per recipe.
- * Same unit → quantities add up; otherwise the first entry wins.
+ * Amounts add up when their units allow it; otherwise the first one wins.
  */
 export function finalizeIngredients(list: ExtractedIngredient[]): ExtractedIngredient[] {
   const byName = new Map<string, ExtractedIngredient>();
@@ -37,12 +38,14 @@ export function finalizeIngredients(list: ExtractedIngredient[]): ExtractedIngre
     const existing = byName.get(item.name);
     if (!existing) {
       byName.set(item.name, { ...item });
-    } else if (
-      existing.unit === item.unit &&
-      existing.quantity !== null &&
-      item.quantity !== null
-    ) {
-      existing.quantity = Math.round((existing.quantity + item.quantity) * 1000) / 1000;
+    } else {
+      const total = addUp(
+        [existing, item].map((i) => ({ quantity: i.quantity ?? 0, unit: i.unit ?? "" })),
+      );
+      if (total.quantity > 0) {
+        existing.quantity = total.quantity;
+        existing.unit = total.unit || null;
+      }
     }
   }
   return Array.from(byName.values());

@@ -15,6 +15,7 @@
     "clean:ingredients": "ts-node --project scripts/tsconfig.json scripts/clean-ingredients.ts",
     "seasons:link": "ts-node --project scripts/tsconfig.json scripts/link-seasons.ts",
     "ingredients:reextract": "ts-node --project scripts/tsconfig.json scripts/reextract-ingredients.ts",
+    "ingredients:tidy": "ts-node --project scripts/tsconfig.json scripts/tidy-ingredients.ts",
     "scrape:seasonal": "ts-node --project scripts/tsconfig.json scripts/scrape-mangerbouger.ts"
   },
   "dependencies": {
