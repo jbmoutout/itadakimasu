@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { publicFetch } from "./public-fetch";
 
 const USER_AGENT = "Mozilla/5.0 (compatible; RecipeBot/1.0)";
 const TIMEOUT_MS = 10_000;
@@ -18,7 +19,7 @@ export function isChallengePage(html: string): boolean {
 /** One page as our server sees it, or null if blocked, gone or too slow. */
 export async function fetchPage(url: string): Promise<FetchedPage | null> {
   try {
-    const response = await fetch(url, {
+    const response = await publicFetch(url, {
       headers: { "User-Agent": USER_AGENT },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
