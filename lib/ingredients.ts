@@ -22,7 +22,17 @@ export const EXCLUDED_INGREDIENTS = new Set([
   "neutral oil",
   "light soy sauce",
   "dark soy sauce",
-  
+  "ground pepper",
+  "salt and pepper",
+  "sea salt",
+  "hot water",
+  "pasta water",
+  "plain flour",
+  "all purpose flour",
+  "vegetable oil",
+  "canola oil",
+  "sunflower oil",
+  "cooking oil",
 ]);
 
 // Standard units for normalization
@@ -56,18 +66,46 @@ export const UNIT_MAPPINGS: Record<string, string> = {
   "tsp": "tsp",
   "teaspoon": "tsp",
   "teaspoons": "tsp",
+  "tbs": "tbsp",
+  "lbs": "lb",
+  // Other languages
+  "gousse": "clove",
+  "gousses": "clove",
+  "tranche": "slice",
+  "tranches": "slice",
+  "cuillère à soupe": "tbsp",
+  "cuillères à soupe": "tbsp",
+  "cuillère à café": "tsp",
+  "cuillères à café": "tsp",
   // Count
   "piece": "pc",
   "pieces": "pc",
+  "pcs": "pc",
   "pc": "pc",
-  // Other
-  "pinch": "pinch",
+  // Plurals that don't just take an "s"
   "pinches": "pinch",
+  "inches": "inch",
+  "bunches": "bunch",
+  "leaves": "leaf",
 };
 
+/** Whole-word units, stored in the singular: "cloves" → "clove". */
+const WORD_UNITS = new Set([
+  "clove", "slice", "stalk", "sprig", "inch", "fillet", "sheet", "cube", "stick", "strip", "cap",
+  "knob", "head", "bunch", "package", "block", "can", "handful", "rib", "serving", "leaf", "pinch",
+]);
+
+/** "Cloves" → "clove", "(5-oz) can" → "can", "heaping tsp" → "tsp"; unknown units stay. */
 export function normalizeUnit(unit: string): string {
-  const normalized = UNIT_MAPPINGS[unit.toLowerCase().trim()];
-  return normalized || unit;
+  const text = (unit ?? "")
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:heaping|level|small|medium|large) (?=\S)/, "");
+  if (UNIT_MAPPINGS[text]) return UNIT_MAPPINGS[text];
+  const singular = text.replace(/s$/, "");
+  return WORD_UNITS.has(singular) ? singular : (unit ?? "").trim();
 }
 
 export function normalizeQuantity(quantity: number | string): number {

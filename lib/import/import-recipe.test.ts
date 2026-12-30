@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 import { importRecipe, missingFromLibrary, pageKey } from "./import-recipe";
 import { pageMetadata, printArticleUrl } from "./metadata";
+import { publicFetch } from "./public-fetch";
 import { saveRecipeIngredients } from "./save";
 
+vi.mock("./public-fetch", () => ({ publicFetch: vi.fn() }));
 vi.mock("./save", () => ({ saveRecipeIngredients: vi.fn() }));
 
 const PRINT = "https://www.example.com/wprm_print/iri-dofu";
@@ -29,13 +31,11 @@ function db(rows: Row[] = []) {
 
 /** What our server gets when it fetches; anything not listed is blocked. */
 function serverSees(pages: Record<string, string>) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) =>
-      pages[url]
-        ? { ok: true, url, text: async () => pages[url] }
-        : { ok: false, url, text: async () => CHALLENGE },
-    ),
+  vi.mocked(publicFetch).mockImplementation(
+    async (url) =>
+      ({ ok: url in pages, url, text: async () => pages[url] ?? CHALLENGE }) as Awaited<
+        ReturnType<typeof publicFetch>
+      >,
   );
 }
 

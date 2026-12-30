@@ -26,6 +26,8 @@ export interface PlannerRecipe extends PlanCandidate {
   ingredients: Array<{ name: string; englishName: string | null; months: number[] }>;
   season: SeasonSummary;
   historyReason: string;
+  /** Has planner history in the last `lookbackWeeks`. */
+  seenRecently: boolean;
   vegetables: Map<string, string>;
   /** Score as a side: history + season (vegetables are scored against the week). */
   sideScore: number;
@@ -74,6 +76,7 @@ export async function loadPlannerRecipes(
   });
 
   const history = await getRecipeHistory(userId);
+  const seen = new Set(history.map((h) => h.recipeId));
   const weights = new Map(
     calculateRecipeWeights(
       recipes.map((r) => r.id),
@@ -111,6 +114,7 @@ export async function loadPlannerRecipes(
       ingredients,
       season,
       historyReason: weight?.reason ?? "",
+      seenRecently: seen.has(recipe.id),
       score: (weight?.weight ?? 0) + seasonScore(season) + health,
       reuse,
       proteins,

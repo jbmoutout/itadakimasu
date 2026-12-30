@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { updateListIn } from "../lists/sync";
 
 /**
  * The same recipe often gets saved twice: once from the article URL and once
@@ -104,15 +105,7 @@ export async function applyDuplicateMerge(
       select: { id: true },
     });
     for (const list of lists) {
-      await tx.savedList.update({
-        where: { id: list.id },
-        data: {
-          recipes: {
-            connect: { id: keepId },
-            disconnect: removeIds.map((id) => ({ id })),
-          },
-        },
-      });
+      await updateListIn(tx, list.id, { add: [keepId], remove: removeIds });
     }
 
     await tx.weeklyPlanHistory.updateMany({

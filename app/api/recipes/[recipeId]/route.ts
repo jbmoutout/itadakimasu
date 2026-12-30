@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getUserId } from "@/lib/auth";
+import { updateListIn } from "@/lib/lists/sync";
 
 export async function DELETE(
   request: Request,
@@ -17,6 +18,7 @@ export async function DELETE(
         id: recipeId,
         userId,
       },
+      select: { id: true, savedLists: { select: { id: true } } },
     });
 
     if (!recipe) {
@@ -26,17 +28,18 @@ export async function DELETE(
       );
     }
 
-    // Delete all recipe ingredients first
-    await prisma.recipeIngredient.deleteMany({
-      where: {
-        recipeId: recipeId,
+    // Off its lists first, so their ingredients follow; then what points to it.
+    await prisma.$transaction(
+      async (tx) => {
+        for (const list of recipe.savedLists) {
+          await updateListIn(tx, list.id, { remove: [recipeId] });
+        }
+        await tx.weeklyPlanHistory.deleteMany({ where: { recipeId } });
+        await tx.recipeIngredient.deleteMany({ where: { recipeId } });
+        await tx.recipe.delete({ where: { id: recipeId } });
       },
-    });
-
-    // Delete the recipe
-    await prisma.recipe.delete({
-      where: { id: recipeId },
-    });
+      { maxWait: 10_000, timeout: 15_000 }
+    );
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getUserId } from "@/lib/auth";
-import { normalizeQuantity, normalizeUnit } from "@/lib/ingredients";
+import { updateList } from "@/lib/lists/sync";
 
 export async function POST(
   request: Request,
@@ -9,17 +9,10 @@ export async function POST(
 ) {
   try {
     const userId = getUserId(request);
-
+    const listId = parseInt(params.listId);
     const { recipeIds } = await request.json();
 
-    // Verify the list belongs to the user
-    const list = await prisma.savedList.findFirst({
-      where: {
-        id: parseInt(params.listId),
-        userId,
-      },
-    });
-
+    const list = await prisma.savedList.findFirst({ where: { id: listId, userId } });
     if (!list) {
       return NextResponse.json(
         { error: "List not found or unauthorized" },
@@ -27,99 +20,20 @@ export async function POST(
       );
     }
 
-    // Get all ingredients from the selected recipes
     const recipes = await prisma.recipe.findMany({
-      where: {
-        id: { in: recipeIds },
-        userId,
-      },
+      where: { id: { in: recipeIds }, userId },
+      select: { id: true },
+    });
+    await updateList(prisma, listId, { add: recipes.map((r) => r.id) });
+
+    const updated = await prisma.savedList.findUnique({
+      where: { id: listId },
       include: {
-        ingredients: {
-          include: {
-            ingredient: true,
-          },
-        },
+        recipes: { include: { ingredients: { include: { ingredient: true } } } },
+        ingredients: { include: { ingredient: true } },
       },
     });
-
-    // Add recipes to the list
-    await prisma.savedList.update({
-      where: { id: parseInt(params.listId) },
-      data: {
-        recipes: {
-          // Only recipes that passed the ownership filter above.
-          connect: recipes.map((recipe) => ({ id: recipe.id })),
-        },
-      },
-    });
-
-    // Merge and categorize ingredients
-    const ingredientMap = new Map();
-    recipes.forEach((recipe) => {
-      recipe.ingredients.forEach((ri) => {
-        const key = `${ri.ingredient.id}-${ri.unit}`;
-        if (ingredientMap.has(key)) {
-          const existing = ingredientMap.get(key);
-          existing.quantity += ri.quantity || 0;
-        } else {
-          ingredientMap.set(key, {
-            ingredientId: ri.ingredient.id,
-            quantity: ri.quantity || 0,
-            unit: ri.unit || "unit",
-            category: ri.ingredient.category || "groceries",
-          });
-        }
-      });
-    });
-
-    // Create or update saved ingredients
-    await Promise.all(
-      Array.from(ingredientMap.values()).map((item) =>
-        prisma.savedIngredient.upsert({
-          where: {
-            savedListId_ingredientId: {
-              savedListId: parseInt(params.listId),
-              ingredientId: item.ingredientId,
-            },
-          },
-          create: {
-            savedListId: parseInt(params.listId),
-            ingredientId: item.ingredientId,
-            quantity: normalizeQuantity(item.quantity),
-            unit: normalizeUnit(item.unit),
-            category: item.category,
-          },
-          update: {
-            quantity: normalizeQuantity(item.quantity),
-            unit: normalizeUnit(item.unit),
-            category: item.category,
-          },
-        })
-      )
-    );
-
-    // Fetch the updated list with all related data
-    const updatedList = await prisma.savedList.findUnique({
-      where: { id: parseInt(params.listId) },
-      include: {
-        recipes: {
-          include: {
-            ingredients: {
-              include: {
-                ingredient: true,
-              },
-            },
-          },
-        },
-        ingredients: {
-          include: {
-            ingredient: true,
-          },
-        },
-      },
-    });
-
-    return NextResponse.json(updatedList);
+    return NextResponse.json(updated);
   } catch (error) {
     console.error("Failed to add recipes to list:", error);
     return NextResponse.json(
@@ -127,4 +41,4 @@ export async function POST(
       { status: 500 }
     );
   }
-} 
+}

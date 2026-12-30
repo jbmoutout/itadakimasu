@@ -48,6 +48,7 @@ function singularize(word: string): string {
 export function normalizeName(name: string): string {
   return name
     .toLowerCase()
+    .replace(/œ/g, "oe")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/\([^)]*\)/g, " ")

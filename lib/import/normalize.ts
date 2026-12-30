@@ -1,6 +1,7 @@
 import { matchIngredient, normalizeName } from "../seasons/match";
 import { normalizeUnit } from "../ingredients";
 import type { RawIngredient } from "./structured";
+import { canonicalName } from "./synonyms";
 
 /** Same shape the Claude extraction produced, so storage doesn't change. */
 export interface ExtractedIngredient {
@@ -88,25 +89,25 @@ const SHOPPING_QUALIFIERS = [
   "real",
 ];
 
-/**
- * Names where a "preparation" word is part of the product, checked before
- * preparation words are stripped: "crushed red pepper" is chili flakes, not
- * a (bell) "red pepper".
- */
-const BEFORE_PREP: Record<string, string> = {
-  "crushed red pepper": "red pepper flake",
-  "crushed red pepper flake": "red pepper flake",
-};
+/** Spellings that differ inside longer names too: "crispy chilli oil". */
+const SPELLINGS: Record<string, string> = { chilli: "chili", chile: "chili", yoghurt: "yogurt" };
 
-/** Common names that still differ after cleanup. */
-const CANONICAL: Record<string, string> = {
-  "white rice": "rice",
-  "white sesame seed": "sesame seed",
-  "nori seaweed": "nori",
-  "panko breadcrumb": "panko",
-  scallion: "green onion",
-  "lemon wedge": "lemon",
-};
+/**
+ * What a badly cut line leaves in front of the name: "to tablespoon", "pc
+ * whole clove", "pod green cardamom", "of ginger". Only leading words go, and
+ * "clove" isn't one of them: it's also a spice.
+ */
+const LEADING_JUNK =
+  /^(?:to|of|about|pc|piece|pod|whole|cup|tablespoon|tbsp|teaspoon|tsp|gram|ounce|oz|pound|lb|handful|pinch|bunch|gousse)(?: |$)/;
+
+/** French articles left by "gousses d'ail", "de porc": not "la" (la yu). */
+const FRENCH_ARTICLE = /^(?:de la |de l'|du |des |de |d'|d |l')/;
+
+/** Names that don't say what to buy. */
+const TOO_VAGUE = new Set([
+  "sauce", "topping", "garnish", "seasoning",
+  "green", "red", "yellow", "white", "black", "purple", "brown",
+]);
 
 const PLACEHOLDER = /\b(your choice|to taste|as needed|for serving|for garnish)\b/;
 
@@ -133,6 +134,7 @@ function canonicalProduce(name: string): string {
   const entry = matchIngredient(name);
   if (!entry) return name;
   const key = normalizeName(entry.key);
+  if (entry.fr && entry.fr !== "prune" && name === normalizeName(entry.fr)) return key;
   return name === key || name.endsWith(` ${key}`) ? key : name;
 }
 
@@ -152,25 +154,41 @@ function stripPrep(segment: string): string {
     .join(" ");
 }
 
+function stripLeadingJunk(name: string): string {
+  let out = name;
+  while (LEADING_JUNK.test(out)) out = out.replace(LEADING_JUNK, "");
+  return out;
+}
+
+/** One comma-separated part of a name, down to what you'd look for in a shop. */
+function cleanSegment(segment: string): string {
+  const spelled = normalizeName(segment)
+    .split(" ")
+    .map((w) => SPELLINGS[w] ?? w)
+    .join(" ");
+  const words = stripLeadingJunk(canonicalName(spelled) ?? spelled);
+  const base = canonicalName(words) ? words : words.replace(FRENCH_ARTICLE, "");
+  // Before dropping preparation words: "crushed red pepper" is chili flakes,
+  // "minced meat" is ground meat.
+  return canonicalName(base) ?? stripPrep(base);
+}
+
 /**
  * Clean an ingredient name the way the Claude prompt asked for: singular,
  * lowercase, no preparation or notes. "Green Onions/Scallions" → "green onion".
+ * Empty when the text doesn't name something to buy.
  */
 export function cleanIngredientName(raw: string): string {
-  const base = firstAlternative(raw.toLowerCase().replace(/\([^)]*\)/g, " ")).replace(
+  const text = raw.toLowerCase().replace(/[’‘]/g, "'").replace(/\([^)]*\)/g, " ");
+  const base = firstAlternative(text).replace(
     /\s+for\s+\d.*$/, // "frozen udon noodles for 1"
     "",
   );
   if (PLACEHOLDER.test(base)) return "";
-  const segments = base
-    .split(",")
-    .map((s) => {
-      const normalized = normalizeName(s);
-      return BEFORE_PREP[normalized] ?? stripPrep(normalized);
-    })
-    .filter(Boolean);
+  const segments = base.split(",").map(cleanSegment).filter(Boolean);
   const name = stripQualifiers((segments[0] ?? "").replace(/\s+/g, " ").trim());
-  return canonicalProduce(CANONICAL[name] ?? name);
+  if (TOO_VAGUE.has(name)) return "";
+  return canonicalProduce(canonicalName(name) ?? name);
 }
 
 const FRACTIONS: Record<string, number> = {
@@ -209,11 +227,21 @@ export function parseAmount(amount: string): number | null {
   return matched ? Math.round(total * 1000) / 1000 : null;
 }
 
+/**
+ * Some sites put the unit in the amount: "350g/0.8lb" → 350 g, "A pinch of" →
+ * 1 pinch.
+ */
+function unitInAmount(amount: string): { amount: string; unit: string } | null {
+  if (/\bpinch\b/i.test(amount)) return { amount: "1", unit: "pinch" };
+  const match = amount.trim().match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|oz|lb)\b/i);
+  return match ? { amount: match[1], unit: match[2] } : null;
+}
+
 export function normalizeRawIngredient(raw: RawIngredient): ExtractedIngredient {
-  const unit = raw.unit.trim();
+  const { amount, unit } = (!raw.unit.trim() && unitInAmount(raw.amount)) || raw;
   return {
     name: cleanIngredientName(raw.name),
-    quantity: parseAmount(raw.amount),
-    unit: unit ? normalizeUnit(unit) : null,
+    quantity: parseAmount(amount),
+    unit: unit.trim() ? normalizeUnit(unit) : null,
   };
 }

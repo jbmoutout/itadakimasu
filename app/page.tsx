@@ -6,21 +6,21 @@ import { Header } from "./components/layout/Header";
 import { LoadingOverlay } from "./components/common/LoadingOverlay";
 import { AuthScreen } from "./components/auth/AuthScreen";
 import { useRouter } from "next/navigation";
+import { listAmounts } from "@/lib/lists/ingredients";
 import type { SavedList, SavedIngredient, Recipe } from "@/types";
 import { apiFetch } from "./lib/api-fetch";
 
 /** A list once `recipeId` is done, as the server will have it (see the DELETE route). */
 function withoutRecipe(list: SavedList, recipeId: number): SavedList {
-  const done = list.recipes.find((recipe) => recipe.id === recipeId);
-  if (!done) return list;
   const recipes = list.recipes.filter((recipe) => recipe.id !== recipeId);
-  const ids = (recipe: Recipe) => recipe.ingredients.map((i) => i.ingredient.id);
-  const stillNeeded = new Set(recipes.flatMap(ids));
-  const removed = new Set(ids(done).filter((id) => !stillNeeded.has(id)));
+  const amounts = listAmounts(recipes);
   return {
     ...list,
     recipes,
-    ingredients: list.ingredients.filter((i) => !removed.has(i.ingredient.id)),
+    ingredients: list.ingredients.flatMap((item) => {
+      const amount = amounts.get(item.ingredient.id);
+      return amount ? [{ ...item, ...amount }] : [];
+    }),
   };
 }
 
