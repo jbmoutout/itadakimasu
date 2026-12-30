@@ -3,9 +3,6 @@ import { normalizeQuantity, normalizeUnit } from "@/lib/ingredients";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
 
-// Cache for database queries
-const CACHE_MAX_AGE = 30; // 30 seconds
-
 export async function GET(request: Request) {
   try {
     const userId = getUserId(request);
@@ -37,8 +34,8 @@ export async function GET(request: Request) {
 
     const response = NextResponse.json(lists);
     
-    // Add cache control headers
-    response.headers.set('Cache-Control', `public, s-maxage=${CACHE_MAX_AGE}, stale-while-revalidate`);
+    // Per-user data: shared caches (Vercel's CDN) must never keep it.
+    response.headers.set('Cache-Control', 'private, no-store');
     
     return response;
   } catch (error) {

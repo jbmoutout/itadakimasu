@@ -10,12 +10,13 @@ export interface FetchedPage {
 }
 
 /** A 200 that is really a bot challenge ("Attention Required!", "Just a moment..."). */
-function isChallengePage(html: string): boolean {
+export function isChallengePage(html: string): boolean {
   const title = cheerio.load(html)("title").first().text().toLowerCase();
   return /attention required|just a moment|access denied/.test(title);
 }
 
-async function tryFetch(url: string): Promise<FetchedPage | null> {
+/** One page as our server sees it, or null if blocked, gone or too slow. */
+export async function fetchPage(url: string): Promise<FetchedPage | null> {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": USER_AGENT },
@@ -42,7 +43,7 @@ export async function fetchRecipePage(recipe: {
     (u, i, all): u is string => Boolean(u) && all.indexOf(u) === i,
   );
   for (const url of candidates) {
-    const page = await tryFetch(url);
+    const page = await fetchPage(url);
     if (page) return page;
   }
   return null;

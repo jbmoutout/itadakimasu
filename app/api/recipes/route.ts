@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '../../../lib/prisma';
+import { prisma } from "@/lib/prisma";
 import { normalizeQuantity, normalizeUnit, shouldIncludeIngredient } from '../../../lib/ingredients';
 import { getUserId } from '@/lib/auth';
 import { Prisma } from '@prisma/client';
@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       take: PAGE_SIZE,
     });
 
-    // Add cache control headers
+    // Per-user data: shared caches (Vercel's CDN) must never keep it.
     const response = NextResponse.json({
       recipes,
       pagination: {
@@ -66,14 +66,12 @@ export async function GET(request: Request) {
       }
     });
     
-    response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate');
+    response.headers.set('Cache-Control', 'private, no-store');
     
     return response;
   } catch (error) {
     console.error('Failed to fetch recipes:', error);
     return NextResponse.json({ error: 'Failed to fetch recipes' }, { status: 500 });
-  } finally {
-    await prisma.$disconnect();
   }
 }
 
@@ -152,7 +150,5 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error('Failed to create recipe:', error);
     return NextResponse.json({ error: 'Failed to create recipe' }, { status: 500 });
-  } finally {
-    await prisma.$disconnect();
   }
 }

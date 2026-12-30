@@ -9,10 +9,25 @@ import { useRouter } from "next/navigation";
 import type { SavedList, SavedIngredient, Recipe } from "@/types";
 import { apiFetch } from "./lib/api-fetch";
 
+/** A list once `recipeId` is done, as the server will have it (see the DELETE route). */
+function withoutRecipe(list: SavedList, recipeId: number): SavedList {
+  const done = list.recipes.find((recipe) => recipe.id === recipeId);
+  if (!done) return list;
+  const recipes = list.recipes.filter((recipe) => recipe.id !== recipeId);
+  const ids = (recipe: Recipe) => recipe.ingredients.map((i) => i.ingredient.id);
+  const stillNeeded = new Set(recipes.flatMap(ids));
+  const removed = new Set(ids(done).filter((id) => !stillNeeded.has(id)));
+  return {
+    ...list,
+    recipes,
+    ingredients: list.ingredients.filter((i) => !removed.has(i.ingredient.id)),
+  };
+}
+
 export default function CookingPage() {
   const router = useRouter();
-  const [isAuthChecking, setIsAuthChecking] = useState(true);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  // Assumed until the API answers 401: no separate session check to wait for.
+  const [isLoggedIn, setIsLoggedIn] = useState(true);
   const [savedLists, setSavedLists] = useState<SavedList[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -31,7 +46,8 @@ export default function CookingPage() {
       const res = await apiFetch("/api/saved-lists");
 
       if (res.status === 401) {
-        handleLogout();
+        setSavedLists([]);
+        setIsLoggedIn(false);
         return;
       }
 
@@ -40,36 +56,16 @@ export default function CookingPage() {
       const data = await res.json();
       setSavedLists(data);
 
-      if (
-        data.length === 0 ||
-        data.every((list: SavedList) => list.recipes.length === 0)
-      ) {
-        router.push("/recipes");
+      if (!data[0]?.recipes.length) {
+        router.push("/recipes"); // keep the loader until that page shows
+        return;
       }
+      setIsLoading(false);
     } catch (error) {
       console.error("Error fetching saved lists:", error);
-    } finally {
       setIsLoading(false);
     }
-  }, [router, handleLogout]);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/auth/me")
-      .then((res) => {
-        if (cancelled) return;
-        setIsLoggedIn(res.ok);
-        setIsAuthChecking(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setIsLoggedIn(false);
-        setIsAuthChecking(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (isLoggedIn) {
@@ -78,6 +74,7 @@ export default function CookingPage() {
   }, [isLoggedIn, fetchSavedLists]);
 
   const handleLogin = () => {
+    setIsLoading(true);
     setIsLoggedIn(true);
   };
 
@@ -121,6 +118,20 @@ export default function CookingPage() {
       );
     } catch (error) {
       console.error("Error updating ingredient:", error);
+      const { checked } =
+        savedLists
+          .find((list) => list.id === listId)
+          ?.ingredients.find((i: SavedIngredient) => i.id === ingredientId) ?? {};
+      if (checked !== undefined) {
+        setSavedLists((prev) =>
+          prev.map((list) => ({
+            ...list,
+            ingredients: list.ingredients.map((i: SavedIngredient) =>
+              i.id === ingredientId ? { ...i, checked } : i
+            ),
+          }))
+        );
+      }
       alert("Failed to update ingredient. Please try again.");
     }
   };
@@ -149,6 +160,9 @@ export default function CookingPage() {
   };
 
   const handleRemoveRecipe = async (listId: number, recipeId: number) => {
+    setSavedLists((prev) =>
+      prev.map((list) => (list.id === listId ? withoutRecipe(list, recipeId) : list))
+    );
     try {
       const res = await apiFetch(
         `/api/saved-lists/${listId}/recipes/${recipeId}`,
@@ -156,17 +170,12 @@ export default function CookingPage() {
       );
 
       if (!res.ok) throw new Error("Failed to remove recipe");
-
-      await fetchSavedLists();
     } catch (error) {
       console.error("Error removing recipe:", error);
       alert("Failed to remove recipe. Please try again.");
+      await fetchSavedLists(); // back to what the server has
     }
   };
-
-  if (isAuthChecking) {
-    return <LoadingOverlay />;
-  }
 
   if (!isLoggedIn) {
     return <AuthScreen onLogin={handleLogin} />;
@@ -186,6 +195,7 @@ export default function CookingPage() {
             onToggleIngredient={handleToggleIngredient}
             onToggleRecipeStar={handleToggleRecipeStar}
             onRemoveRecipe={handleRemoveRecipe}
+            onUpdateLists={setSavedLists}
           />
         </div>
       </div>

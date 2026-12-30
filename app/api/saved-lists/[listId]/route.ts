@@ -49,7 +49,5 @@ export async function GET(
       { error: "Failed to fetch saved list" },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 } 

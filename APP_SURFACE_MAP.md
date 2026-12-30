@@ -122,7 +122,6 @@ Flow:
 1. User signs up or logs in
 2. API returns JWT
 3. Web app stores it in `localStorage`
-4. Login screen also attempts to send the token to the Chrome extension
 
 APIs:
 - `POST /api/auth/signup`
@@ -132,11 +131,8 @@ APIs:
 
 Flow:
 1. User enters URL in `AddRecipeForm`
-2. `app/recipes/page.tsx` calls `POST /api/add-recipe`
-3. API creates a `Recipe` row with `url` and optional `title`
-
-Note:
-- Metadata extraction and ingredient extraction are not automatically chained in this flow
+2. `app/recipes/page.tsx` calls `POST /api/import-recipe` with `final: true`
+3. The recipe is saved with its title, image and ingredients; if the site blocks our server, only the link is saved
 
 ### Add Recipes To Saved List
 
@@ -167,16 +163,11 @@ Flow:
 
 ### Bookmark Import Via Chrome Extension
 
-Flow:
-1. Extension reads JWT from Chrome storage
-2. Extension scans bookmarks bar for folder `MIAM`
-3. It filters out URLs already present in the user's recipes
-4. For each selected bookmark it runs:
-   - `POST /api/add-recipe`
-   - `POST /api/extract-ingredients`
-   - `GET /api/preview-metadata?url=...&recipeId=...`
-
-This is currently the only fully chained import/enrichment path.
+Flow (`chrome-extension/background.js`):
+1. A bookmark is added or moved into a folder named `MIAM`; if the page is open, its HTML is captured from the tab
+2. 30 seconds later (also at Chrome start and every 30 minutes) the worker compares the folder with the bookmarks it has already handled
+3. Each new one goes to `POST /api/import-recipe`. When our server is blocked by the site it answers `needs-pages`, and the extension sends the page as read by Chrome
+4. Bookmarks that were in MIAM before the first run are listed in the popup, not imported unasked. Recipes deleted in the app don't come back unless bookmarked again
 
 ## API Surface
 
@@ -192,9 +183,13 @@ This is currently the only fully chained import/enrichment path.
 
 ### Recipes
 
-- `POST /api/add-recipe`
-  - Body: `{ url, title? }`
-  - Creates a bare recipe row
+- `POST /api/import-recipe`
+  - Body: `{ url, title?, pages?: { url, html }[], final? }`
+  - Saves the recipe with metadata and ingredients. Returns `status`: `imported`, `exists`, `saved-without-ingredients`, or `needs-pages` with the `urls` our server couldn't read (nothing saved)
+
+- `POST /api/import-recipe/missing`
+  - Body: `{ urls }`
+  - Returns the ones not in the caller's library
 
 - `GET /api/recipes`
   - Query: `page`, `search`
@@ -262,14 +257,6 @@ This is currently the only fully chained import/enrichment path.
 
 ### Ingredients / Metadata
 
-- `POST /api/extract-ingredients`
-  - Body: `{ recipeId }`
-  - Fetches HTML, asks Claude for ingredients, persists normalized ingredients
-
-- `GET /api/preview-metadata`
-  - Query: `url`, optional `recipeId`
-  - Scrapes metadata and optionally updates the recipe row
-
 - `GET /api/ingredients`
   - Returns all ingredients
 
@@ -324,7 +311,8 @@ Defined in `prisma/schema.prisma`.
 ### 1. Ingredient Extraction Pipeline
 
 Files:
-- `app/api/extract-ingredients/route.ts` (also used by `scripts/fix-missing-ingredients.ts`, `scripts/refresh-all-ingredients.ts` via `lib/import`)
+- `lib/import/import-recipe.ts` — the whole import behind `/api/import-recipe` (scripts use `lib/import/extract.ts` directly)
+- `lib/import/save.ts` — writes ingredients and links them to seasons
 - `lib/import/fetch.ts` — article URL first (print views are often bot-blocked), bot-challenge detection
 - `lib/import/structured.ts` — WP Recipe Maker fields, schema.org JSON-LD, microdata
 - `lib/import/normalize.ts` — shopping names ("thinly sliced pork belly" → "pork belly", "yellow onion" → "onion"), amounts, units
@@ -341,10 +329,10 @@ Pipeline:
 ### 2. Metadata Pipeline
 
 File:
-- `app/api/preview-metadata/route.ts`
+- `lib/import/metadata.ts` (called by `lib/import/import-recipe.ts`)
 
 Pipeline:
-1. Fetch target URL with custom user-agent
+1. Use the page the import already read
 2. Parse OG/twitter/title/description/image tags
 3. Special-case WPRM print pages via the "Go Back" URL
 4. Optionally persist metadata onto the recipe
@@ -408,11 +396,10 @@ Files:
 - `chrome-extension/popup.html`
 
 Responsibilities:
-- accept JWT from the web app
-- persist JWT in Chrome storage
-- find bookmarks under `MIAM`
-- filter already imported recipes
-- import selected bookmarks through the production API
+- sign in from the popup and keep the JWT in Chrome storage
+- import new `MIAM` bookmarks in the background, reading pages our server can't
+- popup: status, retry unreadable pages, import or ignore older bookmarks
+- badge: `!` when signed out, or the number of recipes that couldn't be read
 
 ## Cross-Cutting Architecture
 
@@ -459,7 +446,7 @@ Routes import both patterns inconsistently.
 - `RecipeCard.tsx`
 - `/api/saved-lists*`
 - `/api/recipes*`
-- `/api/add-recipe`
+- `/api/import-recipe`
 - `/api/weekly-planner`
 - Chrome extension import flow
 
@@ -477,10 +464,7 @@ Routes import both patterns inconsistently.
 
 2. Older behavior still exists around a separate JSON `ShoppingList` model.
 
-3. The extension import flow is more complete than the web add-by-URL flow because it chains:
-   - recipe creation
-   - ingredient extraction
-   - metadata scraping
+3. The extension and the web add-by-URL form share one import (`lib/import/import-recipe.ts`).
 
 4. There is an architectural mismatch between:
    - current cooking/saved-list UX

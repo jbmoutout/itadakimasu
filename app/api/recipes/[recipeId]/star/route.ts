@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "../../../../lib/prisma";
+import { prisma } from "@/lib/prisma";
 import { getUserId } from "@/lib/auth";
 
 export async function PATCH(
@@ -53,7 +53,5 @@ export async function PATCH(
       { error: "Failed to update recipe star" },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 } 

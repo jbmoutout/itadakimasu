@@ -7,10 +7,7 @@ import { Star } from "lucide-react";
 const isIngredientInSeason = (
   seasons: Array<{ month: number }> | undefined
 ): boolean => {
-  if (!seasons?.length) {
-    console.log("No seasons data available");
-    return false;
-  }
+  if (!seasons?.length) return false;
 
   const currentMonth = new Date().getMonth() + 1; // 1-12
   const monthsToCheck = [
@@ -21,15 +18,7 @@ const isIngredientInSeason = (
     (currentMonth + 2) % 12 || 12,
   ];
 
-  const hasMatch = seasons.some((s) => monthsToCheck.includes(s.month));
-  console.log("Checking seasons for ingredient:", {
-    seasons: seasons.map((s) => s.month),
-    currentMonth,
-    monthsToCheck,
-    hasMatch,
-  });
-
-  return hasMatch;
+  return seasons.some((s) => monthsToCheck.includes(s.month));
 };
 
 interface RecipeCardProps {
@@ -82,15 +71,9 @@ export const RecipeCard = ({
         <div className="h-[70px] overflow-y-auto">
           <ul className="space-y-1">
             {recipe.ingredients?.map((ingredient, index) => {
-              console.log("Ingredient:", ingredient);
               const isInSeason = isIngredientInSeason(
                 ingredient.ingredient.seasons
               );
-              console.log("Ingredient seasonality:", {
-                name: ingredient.ingredient.name,
-                seasons: ingredient.ingredient.seasons?.map((s) => s.month),
-                isInSeason,
-              });
               return (
                 <li key={index} className="flex items-center">
                   <span className="w-2 h-2 bg-yellow-400 rounded-full mr-2" />

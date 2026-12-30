@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "../../../../../lib/prisma";
+import { prisma } from "@/lib/prisma";
 import { getUserId } from "@/lib/auth";
 
 export async function DELETE(
@@ -49,23 +49,28 @@ export async function DELETE(
       );
     }
 
-    // Remove ingredients that were added by this recipe
-    const recipeIngredientIds = recipe.ingredients.map(ri => ri.ingredientId);
-    await prisma.savedIngredient.deleteMany({
-      where: {
-        savedListId: listId,
-        ingredientId: {
-          in: recipeIngredientIds,
-        },
-      },
-    });
-
-    // Remove the recipe from the saved list
+    // Recipe first, then its ingredients that no remaining recipe needs: in this
+    // order, two recipes finished at once can't each keep a shared ingredient
+    // for the other.
     await prisma.savedList.update({
       where: { id: listId },
       data: {
         recipes: {
           disconnect: { id: recipeId },
+        },
+      },
+    });
+
+    await prisma.savedIngredient.deleteMany({
+      where: {
+        savedListId: listId,
+        ingredientId: {
+          in: recipe.ingredients.map((ri) => ri.ingredientId),
+        },
+        ingredient: {
+          recipes: {
+            none: { recipe: { savedLists: { some: { id: listId } } } },
+          },
         },
       },
     });
@@ -77,7 +82,5 @@ export async function DELETE(
       { error: "Failed to remove recipe from saved list" },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 } 

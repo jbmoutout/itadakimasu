@@ -1,6 +1,6 @@
 import { EXCLUDED_INGREDIENTS } from "../ingredients";
 import { extractWithClaude, ingredientSection } from "./claude";
-import { fetchRecipePage } from "./fetch";
+import { FetchedPage, fetchRecipePage } from "./fetch";
 import { cleanIngredientName, ExtractedIngredient, normalizeRawIngredient } from "./normalize";
 import { parseStructuredIngredients, StructuredSource } from "./structured";
 
@@ -48,17 +48,24 @@ export function finalizeIngredients(list: ExtractedIngredient[]): ExtractedIngre
   return Array.from(byName.values());
 }
 
-/**
- * Ingredients for a saved recipe: structured page data when present (no
- * API call), Claude on the ingredient section otherwise.
- */
+/** Fetch a saved recipe's page and extract its ingredients. */
 export async function extractRecipeIngredients(
   recipe: { url: string; originUrl?: string | null },
-  { allowClaude = true }: { allowClaude?: boolean } = {},
+  options: { allowClaude?: boolean } = {},
 ): Promise<ExtractionResult> {
   const page = await fetchRecipePage(recipe);
   if (!page) return { ingredients: [], source: "none", pageUrl: null };
+  return extractFromPage(page, options);
+}
 
+/**
+ * Ingredients from a page: its structured data when present (no API call),
+ * Claude on the ingredient section otherwise.
+ */
+export async function extractFromPage(
+  page: FetchedPage,
+  { allowClaude = true }: { allowClaude?: boolean } = {},
+): Promise<ExtractionResult> {
   const structured = parseStructuredIngredients(page.html);
   if (structured) {
     return {

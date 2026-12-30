@@ -6,7 +6,7 @@ import { Star, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { displayTitle } from "@/lib/planner/titles";
 import { apiFetch } from "../../lib/api-fetch";
 
 interface SavedIngredient {
@@ -36,6 +36,7 @@ interface SavedListsProps {
   savedLists: SavedList[];
   onToggleIngredient: (listId: number, ingredientId: number) => Promise<void>;
   onToggleRecipeStar: (recipeId: number) => Promise<void>;
+  /** Updates `savedLists` right away; the server follows. */
   onRemoveRecipe: (listId: number, recipeId: number) => Promise<void>;
   onUpdateLists?: (lists: SavedList[]) => void;
 }
@@ -246,7 +247,6 @@ export const SavedLists = ({
   onRemoveRecipe,
   onUpdateLists,
 }: SavedListsProps) => {
-  const router = useRouter();
   const [activeList, setActiveList] = useState<SavedList | null>(
     savedLists[0] || null
   );
@@ -254,11 +254,8 @@ export const SavedLists = ({
   const [loadingIngredientId, setLoadingIngredientId] = useState<number | null>(
     null
   );
-  const [removingRecipeId, setRemovingRecipeId] = useState<number | null>(null);
-  const [completedRecipes, setCompletedRecipes] = useState<number[]>([]);
-  const [recipeTimeouts, setRecipeTimeouts] = useState<{
-    [key: number]: NodeJS.Timeout;
-  }>({});
+  // The recipe just marked done, to ask whether it deserves a star.
+  const [justDone, setJustDone] = useState<Recipe | null>(null);
 
   useEffect(() => {
     if (savedLists.length > 0) {
@@ -275,13 +272,6 @@ export const SavedLists = ({
       }
     }
   }, [activeList]);
-
-  // Check if there are no recipes and redirect
-  useEffect(() => {
-    if (activeList && activeList.recipes.length === 0) {
-      router.push("/recipes");
-    }
-  }, [activeList, router]);
 
   if (!activeList) return null;
 
@@ -409,65 +399,15 @@ export const SavedLists = ({
     }
   };
 
-  const handleToggleRecipeStar = async (recipeId: number) => {
-    try {
-      await onToggleRecipeStar(recipeId);
-    } finally {
-      // No need for loading state cleanup
-    }
+  const handleDone = (recipe: Recipe) => {
+    setJustDone(recipe.starred ? null : recipe);
+    onRemoveRecipe(activeList.id, recipe.id);
   };
 
-  const handleRemoveRecipe = async (listId: number, recipeId: number) => {
-    const recipe = activeList.recipes.find((r) => r.id === recipeId);
-
-    // If recipe is already starred, remove it immediately
-    if (recipe?.starred) {
-      await onRemoveRecipe(listId, recipeId);
-      return;
-    }
-
-    // Otherwise show the rating prompt
-    setCompletedRecipes((prev) => [...prev, recipeId]);
-
-    // Store the timeout reference
-    const timeout = setTimeout(async () => {
-      try {
-        await onRemoveRecipe(listId, recipeId);
-      } finally {
-        setRemovingRecipeId(null);
-        setCompletedRecipes((prev) => prev.filter((id) => id !== recipeId));
-        setRecipeTimeouts((prev) => {
-          const newTimeouts = { ...prev };
-          delete newTimeouts[recipeId];
-          return newTimeouts;
-        });
-      }
-    }, 5000);
-
-    setRecipeTimeouts((prev) => ({
-      ...prev,
-      [recipeId]: timeout,
-    }));
-  };
-
-  const handleRateAndRemove = async (listId: number, recipeId: number) => {
-    // Clear the timeout for this recipe
-    if (recipeTimeouts[recipeId]) {
-      clearTimeout(recipeTimeouts[recipeId]);
-      setRecipeTimeouts((prev) => {
-        const newTimeouts = { ...prev };
-        delete newTimeouts[recipeId];
-        return newTimeouts;
-      });
-    }
-
-    try {
-      await handleToggleRecipeStar(recipeId);
-      await onRemoveRecipe(listId, recipeId);
-    } finally {
-      setCompletedRecipes((prev) => prev.filter((id) => id !== recipeId));
-      setRemovingRecipeId(null);
-    }
+  const handleStarJustDone = () => {
+    if (!justDone) return;
+    onToggleRecipeStar(justDone.id);
+    setJustDone(null);
   };
 
   const handleAddSuggestedRecipe = async (recipeId: number) => {
@@ -609,16 +549,43 @@ export const SavedLists = ({
 
             <TabsContent value="recipes" className="h-full m-0">
               <div className="max-w-2xl mx-auto">
+                {justDone && (
+                  <div
+                    role="status"
+                    className="flex items-center justify-between gap-3 px-4 py-3 bg-yellow-50 text-yellow-800"
+                  >
+                    <span className="min-w-0 truncate">
+                      {displayTitle(justDone.title)}: miam miam ?
+                    </span>
+                    <span className="flex shrink-0 gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={handleStarJustDone}
+                        className="gap-1.5"
+                      >
+                        <Star className="h-4 w-4" aria-hidden="true" />
+                        Star
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setJustDone(null)}>
+                        No
+                      </Button>
+                    </span>
+                  </div>
+                )}
+                {activeList.recipes.length === 0 && (
+                  <div className="px-6 py-10 text-gray-600">
+                    <p>Nothing left to cook.</p>
+                    <Button asChild variant="outline" className="mt-4">
+                      <Link href="/recipes">Choose recipes</Link>
+                    </Button>
+                  </div>
+                )}
                 <div className="divide-y divide-gray-100">
                   {activeList.recipes.map((recipe) => (
                     <div
                       key={recipe.id}
-                      className={`group flex items-center gap-4 p-4 hover:bg-gray-50/50 transition-colors ${
-                        removingRecipeId === recipe.id &&
-                        !completedRecipes.includes(recipe.id)
-                          ? "opacity-50"
-                          : ""
-                      }`}
+                      className="group flex items-center gap-4 p-4 hover:bg-gray-50/50 transition-colors"
                     >
                       {recipe.image && (
                         <div className="relative w-20 h-20 flex-shrink-0 rounded-lg overflow-hidden">
@@ -668,41 +635,23 @@ export const SavedLists = ({
                         </Link>
                       </div>
                       <div className="flex items-center gap-2">
-                        {(completedRecipes.includes(recipe.id) ||
-                          removingRecipeId === recipe.id) &&
-                        !recipe.starred ? (
-                          <div
-                            onClick={() =>
-                              handleRateAndRemove(activeList.id, recipe.id)
-                            }
-                            className="flex items-center gap-3 px-4 py-2.5 rounded-xl border border-yellow-200 bg-yellow-50 hover:bg-yellow-100 hover:border-yellow-300 animate-in slide-in-from-right duration-500 cursor-pointer transition-colors group/rate"
-                          >
-                            <Star className="h-5 w-5 text-yellow-600" />
-                            <span className="text-base font-medium text-yellow-700">
-                              Miam miam ?
-                            </span>
-                          </div>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="default"
-                            className={`h-11 px-4 rounded-xl border-2 transition-colors ${
-                              recipe.starred
-                                ? "border-gray-200 bg-gray-50 text-gray-400"
-                                : "border-green-200 bg-green-50 hover:bg-green-100 hover:border-green-300 text-green-700"
-                            } gap-2`}
-                            onClick={() =>
-                              handleRemoveRecipe(activeList.id, recipe.id)
-                            }
-                          >
-                            <Check
-                              className={`h-5 w-5 ${
-                                recipe.starred ? "text-gray-400" : ""
-                              }`}
-                            />
-                            <span className="font-medium">Done</span>
-                          </Button>
-                        )}
+                        <Button
+                          variant="outline"
+                          size="default"
+                          className={`h-11 px-4 rounded-xl border-2 transition-colors ${
+                            recipe.starred
+                              ? "border-gray-200 bg-gray-50 text-gray-400"
+                              : "border-green-200 bg-green-50 hover:bg-green-100 hover:border-green-300 text-green-700"
+                          } gap-2`}
+                          onClick={() => handleDone(recipe)}
+                        >
+                          <Check
+                            className={`h-5 w-5 ${
+                              recipe.starred ? "text-gray-400" : ""
+                            }`}
+                          />
+                          <span className="font-medium">Done</span>
+                        </Button>
                       </div>
                     </div>
                   ))}

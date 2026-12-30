@@ -1,349 +1,96 @@
-// Configuration
-const API_URL = "https://itadakimasu.vercel.app/api"; // Production URL
+// Sign-in and a view of what background.js is doing (see its header for `items`).
+const API_URL = "https://itadakimasu.vercel.app/api";
+const $ = (id) => document.getElementById(id);
+const send = (message) => chrome.runtime.sendMessage(message).catch(() => {});
 
-// DOM Elements
-const loginView = document.getElementById("loginView");
-const importView = document.getElementById("importView");
-const loginForm = document.getElementById("loginForm");
-const loginEmail = document.getElementById("loginEmail");
-const loginPassword = document.getElementById("loginPassword");
-const loginButton = document.getElementById("loginButton");
-const loginStatus = document.getElementById("loginStatus");
-const logoutButton = document.getElementById("logoutButton");
-const bookmarkList = document.getElementById("bookmarkList");
-const importButton = document.getElementById("importButton");
-const status = document.getElementById("status");
-const selectAllCheckbox = document.getElementById("selectAll");
+let olderUrls = [];
 
-// State
-let bookmarks = [];
-let selectedBookmarks = new Set();
-let existingRecipes = new Set();
-
-// Initialize
-document.addEventListener("DOMContentLoaded", async () => {
-  const token = await readToken();
-  if (token) {
-    await showImportView(token);
-  } else {
-    showLoginView();
+function row(url, title, actions) {
+  const li = document.createElement("li");
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.textContent = title || url;
+  link.title = title || url;
+  li.append(link);
+  for (const [label, type] of actions) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.setAttribute("aria-label", `${label} ${title || url}`);
+    button.addEventListener("click", () => {
+      li.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      send({ type, urls: [url] });
+    });
+    li.append(button);
   }
+  return li;
+}
+
+function showList(id, entries, actions) {
+  $(id).hidden = entries.length === 0;
+  $(id)
+    .querySelector("ul")
+    .replaceChildren(...entries.map(([url, item]) => row(url, item.title, actions)));
+}
+
+async function render() {
+  const { token, items } = await chrome.storage.local.get(["token", "items"]);
+  $("login").hidden = Boolean(token);
+  $("status").hidden = !token;
+  if (!token) return;
+
+  const newestFirst = Object.entries(items ?? {}).sort(([, a], [, b]) => b.dateAdded - a.dateAdded);
+  const having = (...statuses) => newestFirst.filter(([, i]) => statuses.includes(i.status));
+  const pending = having("pending");
+  const saved = having("done", "partial").length;
+
+  $("summary").textContent = !items
+    ? "Looking for bookmarks in a folder named MIAM…"
+    : pending.length > 0
+      ? `Importing ${pending.length} ${pending.length === 1 ? "recipe" : "recipes"}…`
+      : `${saved} in your library. New ones are added automatically.`;
+
+  const older = having("older");
+  olderUrls = older.map(([url]) => url);
+  showList("problems", having("partial", "failed"), [
+    ["Retry", "import"],
+    ["Ignore", "ignore"],
+  ]);
+  showList("older", older, [
+    ["Import", "import"],
+    ["Ignore", "ignore"],
+  ]);
+}
+
+$("importAll").addEventListener("click", () => send({ type: "import", urls: olderUrls }));
+$("signOut").addEventListener("click", async () => {
+  await chrome.storage.local.remove("token");
+  send({ type: "sync" });
 });
 
-loginForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  loginButton.disabled = true;
-  loginStatus.textContent = "Signing in...";
-
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("loginButton").disabled = true;
+  $("loginError").textContent = "";
   try {
     const response = await fetch(`${API_URL}/auth/login`, {
       method: "POST",
+      credentials: "omit", // don't touch the web app's own session
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email: loginEmail.value,
-        password: loginPassword.value,
-      }),
+      body: JSON.stringify({ email: $("email").value, password: $("password").value }),
     });
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || "Sign-in failed");
-    }
-
-    const { token } = await response.json();
-    if (!token) throw new Error("No token returned");
-
-    await chrome.storage.local.set({ token });
-    loginStatus.textContent = "";
-    await showImportView(token);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.token) throw new Error(data.error || "Couldn’t sign in. Try again.");
+    await chrome.storage.local.set({ token: data.token });
+    $("loginForm").reset();
+    send({ type: "sync" });
   } catch (error) {
-    console.error("Login error:", error);
-    loginStatus.textContent = error.message || "Sign-in failed";
+    $("loginError").textContent = error.message;
   } finally {
-    loginButton.disabled = false;
+    $("loginButton").disabled = false;
   }
 });
 
-logoutButton?.addEventListener("click", async () => {
-  await chrome.storage.local.remove("token");
-  await chrome.storage.sync.remove("token");
-  showLoginView();
-});
-
-importButton.addEventListener("click", importSelectedBookmarks);
-selectAllCheckbox?.addEventListener("change", (e) => {
-  if (e.target.checked) {
-    bookmarks.forEach((bookmark) => selectedBookmarks.add(bookmark.id));
-  } else {
-    selectedBookmarks.clear();
-  }
-  renderBookmarks();
-  importButton.disabled = selectedBookmarks.size === 0;
-});
-
-// Views
-function showLoginView() {
-  loginView.classList.remove("hidden");
-  importView.classList.add("hidden");
-  loginEmail.value = "";
-  loginPassword.value = "";
-}
-
-async function showImportView(token) {
-  loginView.classList.add("hidden");
-  importView.classList.remove("hidden");
-  await loadBookmarks(token);
-}
-
-async function readToken() {
-  const [localResult, syncResult] = await Promise.all([
-    chrome.storage.local.get("token"),
-    chrome.storage.sync.get("token"),
-  ]);
-  const token = localResult.token || syncResult.token;
-  if (!token) return null;
-  if (!localResult.token && syncResult.token) {
-    await chrome.storage.local.set({ token: syncResult.token });
-  }
-  return token;
-}
-
-async function loadBookmarks(token) {
-  status.textContent = "Loading…";
-  importButton.disabled = true;
-  selectAllCheckbox.disabled = true;
-
-  try {
-    const response = await fetch(`${API_URL}/recipes`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      mode: "cors",
-    });
-
-    if (response.status === 401) {
-      await chrome.storage.local.remove("token");
-      await chrome.storage.sync.remove("token");
-      showLoginView();
-      return;
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      status.textContent = `Error fetching recipes: ${
-        errorData.error || response.statusText || "Unknown error"
-      }`;
-      return;
-    }
-
-    const data = await response.json();
-    const recipes = Array.isArray(data) ? data : data.recipes || [];
-    existingRecipes = new Set(recipes.map((recipe) => recipe.url));
-  } catch (error) {
-    console.error("Error fetching existing recipes:", error);
-    status.textContent = `Error connecting to Itadakimasu: ${error.message}`;
-    return;
-  }
-
-  const tree = await chrome.bookmarks.getTree();
-  const allBookmarks = findMiamBookmarks(tree);
-  bookmarks = allBookmarks.filter(
-    (bookmark) => !existingRecipes.has(bookmark.url)
-  );
-
-  if (bookmarks.length === 0) {
-    status.textContent =
-      existingRecipes.size > 0
-        ? "All bookmarks from MIAM folder are already saved"
-        : "No bookmarks found in the MIAM folder";
-    return;
-  }
-
-  selectAllCheckbox.disabled = false;
-  status.textContent = "";
-  renderBookmarks();
-}
-
-// Helper Functions
-function findMiamBookmarks(nodes) {
-  const bookmarkBar = nodes[0]?.children?.find((node) => node.id === "1");
-  if (!bookmarkBar) return [];
-
-  const miamFolder = bookmarkBar.children?.find(
-    (node) => node.title === "MIAM"
-  );
-  if (!miamFolder) return [];
-
-  return flattenBookmarks([miamFolder]);
-}
-
-function flattenBookmarks(nodes) {
-  let bookmarks = [];
-  for (const node of nodes) {
-    if (node.url) {
-      bookmarks.push({
-        id: node.id,
-        title: node.title,
-        url: node.url,
-      });
-    }
-    if (node.children) {
-      bookmarks = bookmarks.concat(flattenBookmarks(node.children));
-    }
-  }
-  return bookmarks;
-}
-
-function renderBookmarks() {
-  if (selectAllCheckbox) {
-    selectAllCheckbox.checked =
-      bookmarks.length > 0 && selectedBookmarks.size === bookmarks.length;
-  }
-
-  bookmarkList.innerHTML = bookmarks
-    .map(
-      (bookmark) => `
-    <div class="bookmark-item">
-      <input type="checkbox" id="${bookmark.id}" ${
-        selectedBookmarks.has(bookmark.id) ? "checked" : ""
-      }>
-      <label for="${bookmark.id}">${bookmark.title}</label>
-    </div>
-  `
-    )
-    .join("");
-
-  document.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
-    if (checkbox.id === "selectAll") return;
-    checkbox.addEventListener("change", (e) => {
-      if (e.target.checked) {
-        selectedBookmarks.add(e.target.id);
-      } else {
-        selectedBookmarks.delete(e.target.id);
-      }
-      if (selectAllCheckbox) {
-        selectAllCheckbox.checked = selectedBookmarks.size === bookmarks.length;
-      }
-      importButton.disabled = selectedBookmarks.size === 0;
-    });
-  });
-}
-
-async function importSelectedBookmarks() {
-  try {
-    importButton.disabled = true;
-    status.textContent = "Importing recipes...";
-
-    const stored = await chrome.storage.local.get("token");
-    const token = stored.token;
-    if (!token) {
-      showLoginView();
-      return;
-    }
-
-    const selectedRecipes = bookmarks.filter((b) =>
-      selectedBookmarks.has(b.id)
-    );
-    let successCount = 0;
-    let errorCount = 0;
-    let ingredientErrorCount = 0;
-
-    for (const recipe of selectedRecipes) {
-      try {
-        const addResponse = await fetch(`${API_URL}/add-recipe`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            url: recipe.url,
-            title: recipe.title,
-          }),
-        });
-
-        if (!addResponse.ok) {
-          const data = await addResponse.json();
-          if (data.error === "You have already saved this recipe") {
-            successCount++;
-            continue;
-          }
-          throw new Error(data.error || "Failed to add recipe");
-        }
-
-        const { recipe: newRecipe } = await addResponse.json();
-
-        const extractResponse = await fetch(`${API_URL}/extract-ingredients`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            recipeId: newRecipe.id,
-          }),
-        });
-
-        if (!extractResponse.ok) {
-          const errorText = await extractResponse.text();
-          console.error("Failed to extract ingredients:", errorText);
-          ingredientErrorCount++;
-        } else {
-          const reader = extractResponse.body.getReader();
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const chunk = new TextDecoder().decode(value);
-            const lines = chunk.split("\n");
-            for (const line of lines) {
-              if (line.trim()) {
-                try {
-                  const data = JSON.parse(line);
-                  if (data.error) {
-                    console.error("Extraction error:", data.error);
-                    ingredientErrorCount++;
-                  }
-                } catch (e) {
-                  console.error("Error parsing stream data:", e);
-                }
-              }
-            }
-          }
-        }
-
-        const metadataResponse = await fetch(
-          `${API_URL}/preview-metadata?url=${encodeURIComponent(
-            recipe.url
-          )}&recipeId=${newRecipe.id}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
-
-        if (!metadataResponse.ok) {
-          console.error(
-            "Failed to fetch metadata:",
-            await metadataResponse.text()
-          );
-        }
-
-        successCount++;
-      } catch (error) {
-        console.error("Error importing recipe:", error);
-        errorCount++;
-      }
-    }
-
-    status.textContent = `Import complete: ${successCount} successful, ${errorCount} failed, ${ingredientErrorCount} ingredient extraction errors`;
-    selectedBookmarks.clear();
-    renderBookmarks();
-  } catch (error) {
-    console.error("Error during import:", error);
-    status.textContent = "Error importing recipes";
-  } finally {
-    importButton.disabled = false;
-  }
-}
+chrome.storage.onChanged.addListener(render);
+render();
+send({ type: "sync" });

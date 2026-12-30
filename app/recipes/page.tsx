@@ -30,8 +30,8 @@ export default function Home() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [selectedRecipes, setSelectedRecipes] = useState<number[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isAuthChecking, setIsAuthChecking] = useState(true);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  // Assumed until the API answers 401: no separate session check to wait for.
+  const [isLoggedIn, setIsLoggedIn] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [isFetchingRecipes, setIsFetchingRecipes] = useState(false);
@@ -54,7 +54,6 @@ export default function Home() {
   const fetchRecipes = useCallback(
     async (page: number = 1, search: string = "") => {
       setIsFetchingRecipes(true);
-      const startTime = Date.now();
 
       try {
         const queryParams = new URLSearchParams({
@@ -63,15 +62,17 @@ export default function Home() {
         });
 
         const res = await apiFetch(`/api/recipes?${queryParams.toString()}`, {
-          cache: "force-cache",
-          next: {
-            revalidate: 60,
-          },
+          // Also skips copies the browser kept from when this was cacheable.
+          cache: "no-store",
         });
 
         if (!res.ok) {
           if (res.status === 401) {
-            handleLogout();
+            // The next sign-in may be another account.
+            setRecipes([]);
+            setSelectedRecipes([]);
+            setIsInitialLoad(true);
+            setIsLoggedIn(false);
             return;
           }
           throw new Error(await res.text());
@@ -94,14 +95,7 @@ export default function Home() {
           searchCache.set(cacheKey, true);
         });
 
-        // Ensure minimum loading time of 500ms for initial load
-        if (isInitialLoad) {
-          const elapsed = Date.now() - startTime;
-          if (elapsed < 500) {
-            await new Promise((resolve) => setTimeout(resolve, 500 - elapsed));
-          }
-          setIsInitialLoad(false);
-        }
+        setIsInitialLoad(false);
       } catch (error) {
         console.error("Error fetching recipes:", error);
         handleLogout();
@@ -109,7 +103,7 @@ export default function Home() {
         setIsFetchingRecipes(false);
       }
     },
-    [isInitialLoad]
+    []
   );
 
   // Initial load
@@ -149,24 +143,6 @@ export default function Home() {
     };
   }, [searchQuery]);
 
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/auth/me")
-      .then((res) => {
-        if (cancelled) return;
-        setIsLoggedIn(res.ok);
-        setIsAuthChecking(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setIsLoggedIn(false);
-        setIsAuthChecking(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // Add escape key handler
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -183,22 +159,22 @@ export default function Home() {
     setIsLoading(true);
 
     try {
-      const res = await apiFetch("/api/add-recipe", {
+      const res = await apiFetch("/api/import-recipe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, final: true }),
       });
 
       const data = await res.json();
 
-      if (data.success) {
+      if (data.status === "imported") {
         fetchRecipes();
-        alert("Recipe added successfully!");
-      } else if (
-        res.status === 400 &&
-        data.error === "Recipe with this URL already exists"
-      ) {
-        alert("This recipe URL already exists in your collection.");
+        alert("Recipe added.");
+      } else if (data.status === "saved-without-ingredients") {
+        fetchRecipes();
+        alert("Recipe added, but its ingredients couldn’t be read.");
+      } else if (data.status === "exists") {
+        alert("This recipe is already in your collection.");
       } else {
         alert("Failed to add recipe. Please try again.");
       }
@@ -336,10 +312,6 @@ export default function Home() {
   const areAllSelectedStarred =
     selectedRecipes.length > 0 &&
     selectedRecipes.every((id) => recipes.find((r) => r.id === id)?.starred);
-
-  if (isAuthChecking) {
-    return <LoadingOverlay />;
-  }
 
   if (!isLoggedIn) {
     return <AuthScreen onLogin={handleLogin} />;

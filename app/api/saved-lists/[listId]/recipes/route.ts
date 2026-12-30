@@ -126,7 +126,5 @@ export async function POST(
       { error: "Failed to add recipes to list" },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 } 
