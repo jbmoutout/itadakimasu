@@ -49,13 +49,21 @@ export async function DELETE(
       );
     }
 
-    // Remove ingredients that were added by this recipe
+    // Remove its ingredients, except those another recipe on the list needs
     const recipeIngredientIds = recipe.ingredients.map(ri => ri.ingredientId);
     await prisma.savedIngredient.deleteMany({
       where: {
         savedListId: listId,
         ingredientId: {
           in: recipeIngredientIds,
+        },
+        ingredient: {
+          recipes: {
+            none: {
+              recipeId: { not: recipeId },
+              recipe: { savedLists: { some: { id: listId } } },
+            },
+          },
         },
       },
     });

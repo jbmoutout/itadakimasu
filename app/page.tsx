@@ -9,6 +9,21 @@ import { useRouter } from "next/navigation";
 import type { SavedList, SavedIngredient, Recipe } from "@/types";
 import { apiFetch } from "./lib/api-fetch";
 
+/** A list once `recipeId` is done, as the server will have it (see the DELETE route). */
+function withoutRecipe(list: SavedList, recipeId: number): SavedList {
+  const done = list.recipes.find((recipe) => recipe.id === recipeId);
+  if (!done) return list;
+  const recipes = list.recipes.filter((recipe) => recipe.id !== recipeId);
+  const ids = (recipe: Recipe) => recipe.ingredients.map((i) => i.ingredient.id);
+  const stillNeeded = new Set(recipes.flatMap(ids));
+  const removed = new Set(ids(done).filter((id) => !stillNeeded.has(id)));
+  return {
+    ...list,
+    recipes,
+    ingredients: list.ingredients.filter((i) => !removed.has(i.ingredient.id)),
+  };
+}
+
 export default function CookingPage() {
   const router = useRouter();
   const [isAuthChecking, setIsAuthChecking] = useState(true);
@@ -40,10 +55,7 @@ export default function CookingPage() {
       const data = await res.json();
       setSavedLists(data);
 
-      if (
-        data.length === 0 ||
-        data.every((list: SavedList) => list.recipes.length === 0)
-      ) {
+      if (!data[0]?.recipes.length) {
         router.push("/recipes");
       }
     } catch (error) {
@@ -149,6 +161,9 @@ export default function CookingPage() {
   };
 
   const handleRemoveRecipe = async (listId: number, recipeId: number) => {
+    setSavedLists((prev) =>
+      prev.map((list) => (list.id === listId ? withoutRecipe(list, recipeId) : list))
+    );
     try {
       const res = await apiFetch(
         `/api/saved-lists/${listId}/recipes/${recipeId}`,
@@ -156,11 +171,10 @@ export default function CookingPage() {
       );
 
       if (!res.ok) throw new Error("Failed to remove recipe");
-
-      await fetchSavedLists();
     } catch (error) {
       console.error("Error removing recipe:", error);
       alert("Failed to remove recipe. Please try again.");
+      await fetchSavedLists(); // back to what the server has
     }
   };
 
@@ -186,6 +200,7 @@ export default function CookingPage() {
             onToggleIngredient={handleToggleIngredient}
             onToggleRecipeStar={handleToggleRecipeStar}
             onRemoveRecipe={handleRemoveRecipe}
+            onUpdateLists={setSavedLists}
           />
         </div>
       </div>
