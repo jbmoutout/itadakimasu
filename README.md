@@ -58,6 +58,14 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 - **Seasonal Tracking**: Track which ingredients are in season
 - **Shopping Lists**: Generate organized shopping lists from selected recipes
 
+### Automatic import from Chrome
+Bookmark a recipe in a folder named `MIAM` and it lands in your library, with its ingredients.
+
+1. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick `chrome-extension/`
+2. Click the extension and sign in
+
+After pulling changes to the extension, press its reload button on that page.
+
 ### Shopping & Cooking
 - **Saved Lists**: Create and manage multiple shopping lists
 - **Ingredient Tracking**: Check off ingredients as you shop

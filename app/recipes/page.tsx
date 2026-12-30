@@ -183,22 +183,22 @@ export default function Home() {
     setIsLoading(true);
 
     try {
-      const res = await apiFetch("/api/add-recipe", {
+      const res = await apiFetch("/api/import-recipe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, final: true }),
       });
 
       const data = await res.json();
 
-      if (data.success) {
+      if (data.status === "imported") {
         fetchRecipes();
-        alert("Recipe added successfully!");
-      } else if (
-        res.status === 400 &&
-        data.error === "Recipe with this URL already exists"
-      ) {
-        alert("This recipe URL already exists in your collection.");
+        alert("Recipe added.");
+      } else if (data.status === "saved-without-ingredients") {
+        fetchRecipes();
+        alert("Recipe added, but its ingredients couldn’t be read.");
+      } else if (data.status === "exists") {
+        alert("This recipe is already in your collection.");
       } else {
         alert("Failed to add recipe. Please try again.");
       }

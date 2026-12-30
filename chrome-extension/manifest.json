@@ -1,16 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Itadakimasu Recipe Importer",
-  "version": "1.0",
-  "description": "Import recipes from bookmarks to Itadakimasu",
-  "permissions": [
-    "bookmarks",
-    "storage",
-    "unlimitedStorage"
-  ],
-  "host_permissions": [
-    "https://itadakimasu.vercel.app/*"
-  ],
+  "version": "2.0",
+  "description": "Saves recipes you bookmark in the MIAM folder to Itadakimasu",
+  "minimum_chrome_version": "120",
+  "permissions": ["alarms", "bookmarks", "scripting", "storage", "unlimitedStorage"],
+  "host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "background.js"
   },
@@ -27,4 +22,4 @@
     "48": "images/icon48.png",
     "128": "images/icon128.png"
   }
-} 
+}

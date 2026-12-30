@@ -11,8 +11,7 @@
  */
 import { PrismaClient } from "@prisma/client";
 import { extractRecipeIngredients } from "../lib/import/extract";
-import type { ExtractedIngredient } from "../lib/import/normalize";
-import { syncIngredientSeasons } from "../lib/seasons/link";
+import { saveRecipeIngredients } from "../lib/import/save";
 
 const prisma = new PrismaClient();
 const args = process.argv.slice(2);
@@ -22,25 +21,6 @@ const allowClaude = Boolean(process.env.ANTHROPIC_API_KEY);
 const DELAY_MS = 800; // be polite to recipe sites
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function save(recipeId: number, ingredients: ExtractedIngredient[]) {
-  const ids: number[] = [];
-  for (const ing of ingredients) {
-    const ingredient = await prisma.ingredient.upsert({
-      where: { name: ing.name },
-      create: { name: ing.name },
-      update: {},
-    });
-    await syncIngredientSeasons(prisma, ingredient);
-    ids.push(ingredient.id);
-    await prisma.recipeIngredient.upsert({
-      where: { recipeId_ingredientId: { recipeId, ingredientId: ingredient.id } },
-      create: { recipeId, ingredientId: ingredient.id, quantity: ing.quantity, unit: ing.unit },
-      update: { quantity: ing.quantity, unit: ing.unit },
-    });
-  }
-  await prisma.recipeIngredient.deleteMany({ where: { recipeId, ingredientId: { notIn: ids } } });
-}
 
 async function main() {
   if (!Number.isInteger(userId)) throw new Error("Pass --user <id>");
@@ -91,7 +71,7 @@ async function main() {
           );
         }
       }
-      if (apply) await save(recipe.id, result.ingredients);
+      if (apply) await saveRecipeIngredients(prisma, recipe.id, result.ingredients);
     }
     tally[outcome] = (tally[outcome] ?? 0) + 1;
     if (outcome.startsWith("kept")) console.log(`${label}: ${outcome}`);
