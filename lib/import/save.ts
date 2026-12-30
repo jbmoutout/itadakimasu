@@ -2,13 +2,17 @@ import type { PrismaClient } from "@prisma/client";
 import { syncIngredientSeasons } from "../seasons/link";
 import type { ExtractedIngredient } from "./normalize";
 
-/** Replace a recipe's ingredients with `ingredients`, linking new ones to their seasons. */
+/**
+ * Replace a recipe's ingredients with `ingredients`, linking new ones to their
+ * seasons. All or nothing: a recipe with some ingredients counts as imported,
+ * so an interrupted save must not leave a partial list.
+ */
 export async function saveRecipeIngredients(
   prisma: PrismaClient,
   recipeId: number,
   ingredients: ExtractedIngredient[],
 ): Promise<void> {
-  const ids: number[] = [];
+  const rows: Array<{ ingredientId: number; quantity: number | null; unit: string | null }> = [];
   for (const { name, quantity, unit } of ingredients) {
     const ingredient = await prisma.ingredient.upsert({
       where: { name },
@@ -16,12 +20,10 @@ export async function saveRecipeIngredients(
       update: {},
     });
     await syncIngredientSeasons(prisma, ingredient);
-    ids.push(ingredient.id);
-    await prisma.recipeIngredient.upsert({
-      where: { recipeId_ingredientId: { recipeId, ingredientId: ingredient.id } },
-      create: { recipeId, ingredientId: ingredient.id, quantity, unit },
-      update: { quantity, unit },
-    });
+    rows.push({ ingredientId: ingredient.id, quantity, unit });
   }
-  await prisma.recipeIngredient.deleteMany({ where: { recipeId, ingredientId: { notIn: ids } } });
+  await prisma.$transaction([
+    prisma.recipeIngredient.deleteMany({ where: { recipeId } }),
+    prisma.recipeIngredient.createMany({ data: rows.map((row) => ({ recipeId, ...row })) }),
+  ]);
 }

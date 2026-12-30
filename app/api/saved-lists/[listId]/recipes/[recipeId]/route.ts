@@ -49,31 +49,28 @@ export async function DELETE(
       );
     }
 
-    // Remove its ingredients, except those another recipe on the list needs
-    const recipeIngredientIds = recipe.ingredients.map(ri => ri.ingredientId);
-    await prisma.savedIngredient.deleteMany({
-      where: {
-        savedListId: listId,
-        ingredientId: {
-          in: recipeIngredientIds,
-        },
-        ingredient: {
-          recipes: {
-            none: {
-              recipeId: { not: recipeId },
-              recipe: { savedLists: { some: { id: listId } } },
-            },
-          },
-        },
-      },
-    });
-
-    // Remove the recipe from the saved list
+    // Recipe first, then its ingredients that no remaining recipe needs: in this
+    // order, two recipes finished at once can't each keep a shared ingredient
+    // for the other.
     await prisma.savedList.update({
       where: { id: listId },
       data: {
         recipes: {
           disconnect: { id: recipeId },
+        },
+      },
+    });
+
+    await prisma.savedIngredient.deleteMany({
+      where: {
+        savedListId: listId,
+        ingredientId: {
+          in: recipe.ingredients.map((ri) => ri.ingredientId),
+        },
+        ingredient: {
+          recipes: {
+            none: { recipe: { savedLists: { some: { id: listId } } } },
+          },
         },
       },
     });

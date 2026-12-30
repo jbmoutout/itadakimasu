@@ -7,6 +7,7 @@
  *
  * chrome.storage.local:
  *   token  the session JWT
+ *   userId, startedAt  whose items these are, and when auto-import began for them
  *   items  { [url]: { title, dateAdded, status, attempts } }, status being:
  *            older    in MIAM before auto-import started; imported on request
  *            pending  to import
@@ -21,6 +22,7 @@ const FOLDER = "miam";
 const SYNC_DELAY_MINUTES = 0.5; // time to pick the folder in Chrome's bookmark bubble
 const SYNC_EVERY_MINUTES = 30;
 const MAX_ATTEMPTS = 5;
+const TAB_TIMEOUT_MS = 5000;
 const MAX_PAGE_CHARS = 1_500_000; // Vercel refuses request bodies over 4.5 MB
 
 // --- Triggers ---------------------------------------------------------------
@@ -81,6 +83,7 @@ function sync() {
 async function runSync() {
   const { token } = await chrome.storage.local.get("token");
   if (!token) return;
+  await useAccount(token);
   await addNewBookmarks(token);
   await dropUnneededPages();
 
@@ -105,6 +108,18 @@ async function runSync() {
   }
 }
 
+/** `items` is what one account has: start over when another one signs in. */
+async function useAccount(token) {
+  const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+  const { userId } = JSON.parse(atob(payload));
+  const stored = await chrome.storage.local.get(["userId", "startedAt"]);
+  if (stored.userId === userId && stored.startedAt) return;
+  if (stored.userId !== undefined && stored.userId !== userId) {
+    await chrome.storage.local.remove("items");
+  }
+  await chrome.storage.local.set({ userId, startedAt: Date.now() });
+}
+
 /** Every bookmark in MIAM (and its subfolders), by URL. */
 async function folderBookmarks() {
   const found = new Map();
@@ -124,25 +139,26 @@ async function folderBookmarks() {
 
 async function addNewBookmarks(token) {
   const bookmarks = await folderBookmarks();
-  const stored = (await chrome.storage.local.get("items")).items;
+  const { items: stored, startedAt } = await chrome.storage.local.get(["items", "startedAt"]);
   // No folder yet, or Chrome hasn't synced it: don't take that for the first run.
   if (!stored && bookmarks.size === 0) return;
 
   // First run: what's already in MIAM isn't imported unasked, since some of
   // it may have been deleted from the library on purpose.
-  let olderMissing = new Set();
+  let missingAtStart = new Set();
   if (!stored) {
     const { missing } = await api(token, "/import-recipe/missing", {
       urls: Array.from(bookmarks.keys()),
     });
-    olderMissing = new Set(missing);
+    missingAtStart = new Set(missing);
   }
 
   await changeItems((items) => {
     for (const [url, { title, dateAdded }] of bookmarks) {
       // Bookmarked again later: the user wants it (back).
       if (items[url] && dateAdded <= items[url].dateAdded) continue;
-      const status = stored ? "pending" : olderMissing.has(url) ? "older" : "done";
+      const status =
+        stored || dateAdded > startedAt ? "pending" : missingAtStart.has(url) ? "older" : "done";
       items[url] = { title, dateAdded, status, attempts: 0 };
     }
   });
@@ -164,17 +180,23 @@ async function dropUnneededPages() {
 async function importBookmark(token, url, title) {
   const stored = (await chrome.storage.local.get(`page:${url}`))[`page:${url}`];
   const html = (await pageFromTab(url)) ?? stored;
-  const pages = html ? [{ url, html }] : [];
+  const pages = new Map(html ? [[withoutHash(url), html]] : []);
 
   // The server may ask for the page, then for the article behind a print view.
   for (let round = 0, final = false; ; round++) {
-    const result = await api(token, "/import-recipe", { url, title, pages, final });
+    const result = await api(token, "/import-recipe", {
+      url,
+      title,
+      pages: Array.from(pages, ([url, html]) => ({ url, html })),
+      final,
+    });
     if (result.status !== "needs-pages") {
       return result.status === "saved-without-ingredients" ? "partial" : "done";
     }
     if (final) throw new ServerError("Asked for pages after the final request");
     const read = await Promise.all(result.urls.map(readPage));
-    pages.push(...read.filter(Boolean));
+    // Replaces a copy the server couldn't use, such as a captured bot check.
+    for (const page of read.filter(Boolean)) pages.set(withoutHash(page.url), page.html);
     final = round > 0 || !read.some(Boolean);
   }
 }
@@ -198,11 +220,16 @@ async function pageFromTab(url) {
   const tab = tabs.find((t) => t.url && withoutHash(t.url) === withoutHash(url));
   if (!tab) return null;
   try {
-    const [{ result }] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: () => document.documentElement.outerHTML,
-    });
-    return result ? slim(result) : null;
+    const injected = await Promise.race([
+      chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => document.documentElement.outerHTML,
+      }),
+      // A tab Chrome has frozen may never answer.
+      new Promise((resolve) => setTimeout(resolve, TAB_TIMEOUT_MS, null)),
+    ]);
+    const html = injected?.[0]?.result;
+    return html ? slim(html) : null;
   } catch {
     return null; // tab closed, or a page extensions can't read
   }

@@ -46,6 +46,7 @@ export default function CookingPage() {
       const res = await apiFetch("/api/saved-lists");
 
       if (res.status === 401) {
+        setSavedLists([]);
         setIsLoggedIn(false);
         return;
       }
@@ -117,6 +118,20 @@ export default function CookingPage() {
       );
     } catch (error) {
       console.error("Error updating ingredient:", error);
+      const { checked } =
+        savedLists
+          .find((list) => list.id === listId)
+          ?.ingredients.find((i: SavedIngredient) => i.id === ingredientId) ?? {};
+      if (checked !== undefined) {
+        setSavedLists((prev) =>
+          prev.map((list) => ({
+            ...list,
+            ingredients: list.ingredients.map((i: SavedIngredient) =>
+              i.id === ingredientId ? { ...i, checked } : i
+            ),
+          }))
+        );
+      }
       alert("Failed to update ingredient. Please try again.");
     }
   };

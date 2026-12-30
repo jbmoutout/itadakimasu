@@ -68,6 +68,10 @@ export default function Home() {
 
         if (!res.ok) {
           if (res.status === 401) {
+            // The next sign-in may be another account.
+            setRecipes([]);
+            setSelectedRecipes([]);
+            setIsInitialLoad(true);
             setIsLoggedIn(false);
             return;
           }

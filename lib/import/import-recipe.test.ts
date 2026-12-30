@@ -78,6 +78,17 @@ describe("importRecipe", () => {
     });
   });
 
+  it("uses a good copy of a page sent after a captured bot check", async () => {
+    const { prisma } = db();
+    const pages = [
+      { url: ARTICLE, html: CHALLENGE },
+      { url: ARTICLE, html: ARTICLE_HTML },
+    ];
+    expect(await importRecipe(prisma, 1, { url: ARTICLE, pages })).toMatchObject({
+      status: "imported",
+    });
+  });
+
   it("saves the ingredients when only the article stays blocked", async () => {
     const { prisma, upsert } = db();
     const result = await importRecipe(prisma, 1, {

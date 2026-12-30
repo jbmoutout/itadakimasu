@@ -99,9 +99,10 @@ export async function importRecipe(
   }
 
   const read = async (target: string): Promise<FetchedPage | null> => {
-    const given = pages.find((p) => pageKey(p.url) === pageKey(target));
-    if (given && !isChallengePage(given.html)) return given;
-    return fetchPage(target);
+    const given = pages.find(
+      (p) => pageKey(p.url) === pageKey(target) && !isChallengePage(p.html),
+    );
+    return given ?? fetchPage(target);
   };
 
   const page = await read(url);
@@ -117,6 +118,24 @@ export async function importRecipe(
     if (!article && !final) return { status: "needs-pages", urls: [articleUrl] };
   }
 
+  const source = article ?? page;
+  const found = source && pageMetadata(source.html, source.url);
+  const data = {
+    title: found?.title || title || null,
+    description: found?.description ?? null,
+    image: found?.image ?? null,
+    ...(articleUrl && { originUrl: articleUrl }),
+  };
+  // Saved before the ingredients: if extraction is cut short, the link is kept
+  // and a retry fills it.
+  const savedUrl = existing?.url ?? url;
+  const recipe = await prisma.recipe.upsert({
+    where: { url_userId: { url: savedUrl, userId } },
+    create: { url: savedUrl, userId, ...data },
+    // Retrying a recipe that has no ingredients: don't blank what it has.
+    update: source ? Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null)) : {},
+  });
+
   let ingredients: ExtractedIngredient[] = [];
   if (page) {
     try {
@@ -126,22 +145,6 @@ export async function importRecipe(
       console.error("Ingredient extraction failed:", url, error);
     }
   }
-
-  const source = article ?? page;
-  const found = source && pageMetadata(source.html, source.url);
-  const data = {
-    title: found?.title || title || null,
-    description: found?.description ?? null,
-    image: found?.image ?? null,
-    ...(articleUrl && { originUrl: articleUrl }),
-  };
-  const savedUrl = existing?.url ?? url;
-  const recipe = await prisma.recipe.upsert({
-    where: { url_userId: { url: savedUrl, userId } },
-    create: { url: savedUrl, userId, ...data },
-    // Retrying a recipe that has no ingredients: don't blank what it has.
-    update: source ? Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null)) : {},
-  });
   if (ingredients.length > 0) await saveRecipeIngredients(prisma, recipe.id, ingredients);
 
   return {
