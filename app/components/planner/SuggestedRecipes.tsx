@@ -14,7 +14,8 @@ interface SuggestedRecipesProps {
 }
 
 export function SuggestedRecipes({ listedIds, onAdd }: SuggestedRecipesProps) {
-  const [recipes, setRecipes] = useState<SuggestedRecipe[]>([]);
+  /** null until there's something to suggest. */
+  const [recipes, setRecipes] = useState<SuggestedRecipe[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [addingId, setAddingId] = useState<number | null>(null);
 
@@ -22,7 +23,9 @@ export function SuggestedRecipes({ listedIds, onAdd }: SuggestedRecipesProps) {
     setIsLoading(true);
     try {
       const response = await apiFetch("/api/suggestions");
-      if (response.ok) setRecipes((await response.json()).recipes);
+      if (!response.ok) return;
+      const { recipes: found } = await response.json();
+      setRecipes((shown) => (found.length > 0 ? found : shown));
     } catch (error) {
       // Optional extra: keep what's shown rather than interrupt cooking.
       console.error("Error fetching suggestions:", error);
@@ -35,6 +38,16 @@ export function SuggestedRecipes({ listedIds, onAdd }: SuggestedRecipesProps) {
     load();
   }, [load]);
 
+  // Dropped for good, not just hidden: once cooked, a recipe leaves the list
+  // and mustn't come back as a suggestion.
+  useEffect(() => {
+    setRecipes((shown) =>
+      shown?.some((r) => listedIds.includes(r.id))
+        ? shown.filter((r) => !listedIds.includes(r.id))
+        : shown,
+    );
+  }, [listedIds, recipes]);
+
   const add = async (recipeId: number) => {
     setAddingId(recipeId);
     try {
@@ -44,8 +57,7 @@ export function SuggestedRecipes({ listedIds, onAdd }: SuggestedRecipesProps) {
     }
   };
 
-  const shown = recipes.filter((recipe) => !listedIds.includes(recipe.id));
-  if (recipes.length === 0) return null;
+  if (!recipes) return null;
 
   return (
     <section className="mt-8 border-t border-gray-100 pt-6">
@@ -67,7 +79,7 @@ export function SuggestedRecipes({ listedIds, onAdd }: SuggestedRecipesProps) {
       </div>
 
       <ul className="divide-y divide-gray-100">
-        {shown.map((recipe) => (
+        {recipes.map((recipe) => (
           <li key={recipe.id} className="flex gap-4 px-4 py-4">
             {recipe.image ? (
               // eslint-disable-next-line @next/next/no-img-element -- remote recipe images from arbitrary hosts

@@ -164,6 +164,24 @@ export async function recordWeeklyPlanUsage(
 }
 
 /**
+ * Record that a recipe was cooked, so its rest starts now and not when it was
+ * put on the list: the "accepted" record from then moves to today.
+ */
+export async function recordCooked(userId: number, recipeId: number) {
+  const accepted = await prisma.weeklyPlanHistory.findFirst({
+    where: { userId, recipeId, status: "accepted" },
+    orderBy: { planDate: "desc" },
+    select: { id: true },
+  });
+  if (!accepted) return recordWeeklyPlanUsage(userId, recipeId, "accepted");
+  const now = new Date();
+  await prisma.weeklyPlanHistory.update({
+    where: { id: accepted.id },
+    data: { planDate: now, createdAt: now }, // clean-up goes by createdAt
+  });
+}
+
+/**
  * Reset weekly plan history for a user
  */
 export async function resetWeeklyPlanHistory(userId: number) {

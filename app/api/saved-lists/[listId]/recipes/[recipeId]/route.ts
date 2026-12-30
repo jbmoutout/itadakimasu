@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getUserId } from "@/lib/auth";
 import { updateList } from "@/lib/lists/sync";
-import { getRecipeHistory, recordWeeklyPlanUsage } from "@/lib/weekly-plan-history";
+import { recordCooked } from "@/lib/weekly-plan-history";
 
 export async function DELETE(
   request: Request,
@@ -43,10 +43,7 @@ export async function DELETE(
     await updateList(prisma, listId, { remove: [recipeId] });
 
     // Just cooked: the planner and suggestions should leave it alone for a while.
-    const history = await getRecipeHistory(userId);
-    if (!history.some((h) => h.recipeId === recipeId && h.status === "accepted")) {
-      await recordWeeklyPlanUsage(userId, recipeId, "accepted");
-    }
+    await recordCooked(userId, recipeId);
 
     return NextResponse.json({ success: true });
   } catch (error) {
