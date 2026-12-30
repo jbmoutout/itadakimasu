@@ -1,4 +1,4 @@
-import { normalizeUnit } from "../ingredients";
+import { normalizeUnit, WORD_UNITS } from "../ingredients";
 
 /**
  * A shopping list's ingredients always come from the recipes on it. The
@@ -88,7 +88,6 @@ const PLURALS: Record<string, string> = {
   bunch: "bunches",
   pinch: "pinches",
 };
-const ABBREVIATED = new Set([...Object.keys(CONVERTIBLE).filter((u) => u !== "cup"), "cm"]);
 
 /** "3 cloves", "500 g", "2", or "" when the recipe gives no amount. */
 export function formatAmount({ quantity, unit }: ListAmount): string {
@@ -96,6 +95,6 @@ export function formatAmount({ quantity, unit }: ListAmount): string {
   if (quantity <= 0) return "";
   const name = countUnit(unit);
   if (!name) return String(round(quantity));
-  const plural = quantity > 1 && !ABBREVIATED.has(name) && !name.endsWith("s");
+  const plural = quantity > 1 && (WORD_UNITS.has(name) || name === "cup");
   return `${round(quantity)} ${plural ? (PLURALS[name] ?? `${name}s`) : name}`;
 }

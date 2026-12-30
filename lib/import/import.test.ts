@@ -150,6 +150,11 @@ describe("cleanIngredientName", () => {
     ["vegetables", "vegetable"],
     ["Sauce", ""],
     ["whole milk", "milk"],
+    ["whole grain mustard", "whole grain mustard"],
+    ["whole wheat flour", "whole wheat flour"],
+    ["red, yellow, or orange bell pepper", "bell pepper"],
+    ["red or yellow bell pepper", "bell pepper"],
+    ["red / green cabbage", "red cabbage"],
   ])("%s → %s", (raw, expected) => {
     expect(cleanIngredientName(raw)).toBe(expected);
   });
@@ -191,6 +196,9 @@ describe("units", () => {
     ["gousses", "clove"],
     ["servings", "serving"],
     ["splash", "splash"],
+    ["Tbsp.", "tbsp"],
+    ["large", ""],
+    ["medium cloves", "clove"],
     ["", ""],
   ])("%s → %s", (unit, expected) => {
     expect(normalizeUnit(unit)).toBe(expected);

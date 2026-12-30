@@ -90,19 +90,24 @@ export const UNIT_MAPPINGS: Record<string, string> = {
 };
 
 /** Whole-word units, stored in the singular: "cloves" → "clove". */
-const WORD_UNITS = new Set([
+export const WORD_UNITS = new Set([
   "clove", "slice", "stalk", "sprig", "inch", "fillet", "sheet", "cube", "stick", "strip", "cap",
   "knob", "head", "bunch", "package", "block", "can", "handful", "rib", "serving", "leaf", "pinch",
 ]);
 
-/** "Cloves" → "clove", "(5-oz) can" → "can", "heaping tsp" → "tsp"; unknown units stay. */
+/**
+ * "Cloves" → "clove", "(5-oz) can" → "can", "Tbsp." → "tbsp", "heaping tsp" →
+ * "tsp". A size alone is a count: 2 "large" eggs are 2 eggs. Unknown units stay.
+ */
 export function normalizeUnit(unit: string): string {
   const text = (unit ?? "")
     .toLowerCase()
     .replace(/\([^)]*\)/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^(?:heaping|level|small|medium|large) (?=\S)/, "");
+    .replace(/\.+$/, "")
+    .replace(/^(?:heaping|level|small|medium|large)(?: |$)/, "");
+  if (!text) return "";
   if (UNIT_MAPPINGS[text]) return UNIT_MAPPINGS[text];
   const singular = text.replace(/s$/, "");
   return WORD_UNITS.has(singular) ? singular : (unit ?? "").trim();

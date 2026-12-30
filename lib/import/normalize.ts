@@ -95,19 +95,19 @@ const SPELLINGS: Record<string, string> = { chilli: "chili", chile: "chili", yog
 /**
  * What a badly cut line leaves in front of the name: "to tablespoon", "pc
  * whole clove", "pod green cardamom", "of ginger". Only leading words go, and
- * "clove" isn't one of them: it's also a spice.
+ * "clove" isn't one of them: it's also a spice. "whole" only goes after
+ * another one, as in "whole grain mustard" it's part of the product.
  */
 const LEADING_JUNK =
-  /^(?:to|of|about|pc|piece|pod|whole|cup|tablespoon|tbsp|teaspoon|tsp|gram|ounce|oz|pound|lb|handful|pinch|bunch|gousse)(?: |$)/;
+  /^(?:to|of|about|pc|piece|pod|cup|tablespoon|tbsp|teaspoon|tsp|gram|ounce|oz|pound|lb|handful|pinch|bunch|gousse)(?: |$)/;
 
 /** French articles left by "gousses d'ail", "de porc": not "la" (la yu). */
 const FRENCH_ARTICLE = /^(?:de la |de l'|du |des |de |d'|d |l')/;
 
+const COLOURS = new Set(["green", "red", "yellow", "white", "black", "purple", "brown"]);
+
 /** Names that don't say what to buy. */
-const TOO_VAGUE = new Set([
-  "sauce", "topping", "garnish", "seasoning",
-  "green", "red", "yellow", "white", "black", "purple", "brown",
-]);
+const TOO_VAGUE = new Set(["sauce", "topping", "garnish", "seasoning"]);
 
 const PLACEHOLDER = /\b(your choice|to taste|as needed|for serving|for garnish)\b/;
 
@@ -157,7 +157,7 @@ function stripPrep(segment: string): string {
 function stripLeadingJunk(name: string): string {
   let out = name;
   while (LEADING_JUNK.test(out)) out = out.replace(LEADING_JUNK, "");
-  return out;
+  return out === name ? name : out.replace(/^whole /, "");
 }
 
 /** One comma-separated part of a name, down to what you'd look for in a shop. */
@@ -187,6 +187,11 @@ export function cleanIngredientName(raw: string): string {
   if (PLACEHOLDER.test(base)) return "";
   const segments = base.split(",").map(cleanSegment).filter(Boolean);
   const name = stripQualifiers((segments[0] ?? "").replace(/\s+/g, " ").trim());
+  if (COLOURS.has(name)) {
+    // "red, yellow, or orange bell pepper": the product comes with a later colour.
+    const [, ...others] = text.split(/\s*(?:,|\/|\bor\b|\band\b)\s*/).filter(Boolean);
+    return others.map(cleanIngredientName).find(Boolean) ?? "";
+  }
   if (TOO_VAGUE.has(name)) return "";
   return canonicalProduce(canonicalName(name) ?? name);
 }
@@ -242,6 +247,6 @@ export function normalizeRawIngredient(raw: RawIngredient): ExtractedIngredient 
   return {
     name: cleanIngredientName(raw.name),
     quantity: parseAmount(amount),
-    unit: unit.trim() ? normalizeUnit(unit) : null,
+    unit: normalizeUnit(unit) || null,
   };
 }
