@@ -49,11 +49,15 @@ export function planAdjustment(candidate: PlanCandidate, plan: PlanCandidate[]):
 export function buildPlan<T extends PlanCandidate>(
   pool: T[],
   count: number,
-  { kept = [], random = Math.random }: { kept?: PlanCandidate[]; random?: () => number } = {}
+  {
+    kept = [],
+    random = Math.random,
+    jitter: maxJitter = W.randomJitter,
+  }: { kept?: PlanCandidate[]; random?: () => number; jitter?: number } = {}
 ): T[] {
   const keptIds = new Set(kept.map((k) => k.id));
   const remaining = pool.filter((c) => !keptIds.has(c.id));
-  const jitter = new Map(remaining.map((c) => [c.id, random() * W.randomJitter]));
+  const jitter = new Map(remaining.map((c) => [c.id, random() * maxJitter]));
   const plan: PlanCandidate[] = [...kept];
   const added: T[] = [];
 

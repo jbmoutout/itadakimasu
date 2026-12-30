@@ -39,6 +39,11 @@ export const WEEKLY_PLANNER_WEIGHTS = {
   // has any, the rest are mains
   recipesPerWeek: 5,
 
+  // "Suggested recipes" on Cooking (see lib/planner/suggest.ts)
+  suggestedBestPicks: 2, // Best fits for the current list…
+  suggestionJitter: 40, // …with this much randomness instead of randomJitter
+  suggestedDiscoveries: 2, // Drawn at random from the rest of the library
+
   // History settings
   historyRetentionDays: 30, // Keep history for 30 days (1 month)
   lookbackWeeks: 4, // Look back 4 weeks for recent usage
