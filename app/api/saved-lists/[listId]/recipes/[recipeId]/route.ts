@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getUserId } from "@/lib/auth";
+import { updateList } from "@/lib/lists/sync";
+import { getRecipeHistory, recordWeeklyPlanUsage } from "@/lib/weekly-plan-history";
 
 export async function DELETE(
   request: Request,
@@ -18,9 +20,6 @@ export async function DELETE(
         id: listId,
         userId: userId,
       },
-      include: {
-        ingredients: true,
-      },
     });
 
     if (!savedList) {
@@ -30,16 +29,8 @@ export async function DELETE(
       );
     }
 
-    // Get the recipe's ingredients
     const recipe = await prisma.recipe.findFirst({
       where: { id: recipeId, userId },
-      include: {
-        ingredients: {
-          include: {
-            ingredient: true,
-          },
-        },
-      },
     });
 
     if (!recipe) {
@@ -49,31 +40,13 @@ export async function DELETE(
       );
     }
 
-    // Recipe first, then its ingredients that no remaining recipe needs: in this
-    // order, two recipes finished at once can't each keep a shared ingredient
-    // for the other.
-    await prisma.savedList.update({
-      where: { id: listId },
-      data: {
-        recipes: {
-          disconnect: { id: recipeId },
-        },
-      },
-    });
+    await updateList(prisma, listId, { remove: [recipeId] });
 
-    await prisma.savedIngredient.deleteMany({
-      where: {
-        savedListId: listId,
-        ingredientId: {
-          in: recipe.ingredients.map((ri) => ri.ingredientId),
-        },
-        ingredient: {
-          recipes: {
-            none: { recipe: { savedLists: { some: { id: listId } } } },
-          },
-        },
-      },
-    });
+    // Just cooked: the planner and suggestions should leave it alone for a while.
+    const history = await getRecipeHistory(userId);
+    if (!history.some((h) => h.recipeId === recipeId && h.status === "accepted")) {
+      await recordWeeklyPlanUsage(userId, recipeId, "accepted");
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {
