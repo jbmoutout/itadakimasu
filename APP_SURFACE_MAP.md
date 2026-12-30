@@ -141,7 +141,7 @@ Flow:
 2. Bottom overlay calls `handleAddToList`
 3. Page fetches `GET /api/saved-lists`
 4. Page posts selected IDs to `POST /api/saved-lists`
-5. Backend aggregates recipe ingredients into `SavedIngredient`
+5. Backend totals recipe ingredients into `SavedIngredient` (`lib/lists/sync.ts`)
 6. User is redirected back to `/`
 
 ### Cooking / List Completion
@@ -183,6 +183,9 @@ Flow (`chrome-extension/background.js`):
 
 ### Recipes
 
+- `GET /api/suggestions`
+  - Recipes to add to the current list, different on each call (`lib/planner/suggest.ts`): 2 best fits by the planner's scoring with extra jitter, and 2 drawn at random from mains and sides with no planner history in 4 weeks and nothing out of season
+
 - `POST /api/import-recipe`
   - Body: `{ url, title?, pages?: { url, html }[], final? }`
   - Saves the recipe with metadata and ingredients. Returns `status`: `imported`, `exists`, `saved-without-ingredients`, or `needs-pages` with the `urls` our server couldn't read (nothing saved)
@@ -197,10 +200,10 @@ Flow (`chrome-extension/background.js`):
 
 - `POST /api/recipes`
   - Body: `{ url, title, description, image, ingredients[] }`
-  - Creates a fully enriched recipe + ingredients
+  - Creates the recipe; ingredients get the same clean-up as an import
 
 - `DELETE /api/recipes/[recipeId]`
-  - Deletes the recipe and its recipe-ingredient joins
+  - Takes the recipe off its lists, then deletes it with its ingredients and planner history
 
 - `PATCH /api/recipes/[recipeId]/star`
   - Toggles `recipe.starred`
@@ -214,11 +217,11 @@ Flow (`chrome-extension/background.js`):
 ### Saved Lists / Cooking
 
 - `GET /api/saved-lists`
-  - Returns up to 10 newest lists with recipes and ingredients
+  - Returns the newest list with recipes and ingredients
 
 - `POST /api/saved-lists`
   - Body: `{ recipeIds, listId? }`
-  - Creates a new list or appends recipes to an existing list
+  - Creates a new list or appends recipes to an existing list; ingredients follow (`lib/lists/sync.ts`)
 
 - `PATCH /api/saved-lists`
   - Body: `{ ingredientId, checked }`
@@ -263,10 +266,6 @@ Flow (`chrome-extension/background.js`):
 - `POST /api/ingredients`
   - Creates ingredient if it does not already exist
 
-### Legacy JSON Shopping List APIs
-- `GET /api/last-shopping-list` — **Deleted** (replaced by `SavedList → SavedIngredient`)
-- `POST /api/update-shopping-list` — **Deleted** (replaced by `PATCH /api/saved-lists`)
-
 ## Data Model
 
 Defined in `prisma/schema.prisma`.
@@ -295,7 +294,8 @@ Defined in `prisma/schema.prisma`.
 
 - `SavedIngredient`
   - aggregated ingredient attached to a saved list
-  - carries quantity, unit, category, checked state
+  - always derived from the recipes on the list by `lib/lists`: amounts are totals, nothing outlives its recipes
+  - carries quantity (0 = no amount, -1 = `unit` is the whole text), unit, category, checked state
 
 - `IngredientSeason`
   - ingredient to month mapping for seasonality
@@ -304,7 +304,7 @@ Defined in `prisma/schema.prisma`.
   - stores `accepted`, `rejected`, `suggested`
 
 - `ShoppingList`
-  - legacy JSON blob model still partially referenced
+  - legacy JSON blob model, unused
 
 ## Supporting Pipelines
 
@@ -312,10 +312,12 @@ Defined in `prisma/schema.prisma`.
 
 Files:
 - `lib/import/import-recipe.ts` — the whole import behind `/api/import-recipe` (scripts use `lib/import/extract.ts` directly)
-- `lib/import/save.ts` — writes ingredients and links them to seasons
+- `lib/import/save.ts` — writes ingredients, links new ones to seasons, updates shopping lists with the recipe
+- `lib/import/public-fetch.ts` — refuses to connect to internal network addresses, redirects included
 - `lib/import/fetch.ts` — article URL first (print views are often bot-blocked), bot-challenge detection
 - `lib/import/structured.ts` — WP Recipe Maker fields, schema.org JSON-LD, microdata
 - `lib/import/normalize.ts` — shopping names ("thinly sliced pork belly" → "pork belly", "yellow onion" → "onion"), amounts, units
+- `lib/import/synonyms.ts` — one name per product ("spring onion" → "green onion", "toban djan" → "doubanjiang"), French names. After changing it, run `npm run ingredients:tidy` to apply it to stored recipes
 - `lib/import/claude.ts` — fallback: ingredient section only, `CLAUDE_MODEL` (Haiku) at low effort
 - `lib/import/extract.ts` — orchestration, exclusions, merging repeats
 
@@ -455,21 +457,20 @@ Routes import both patterns inconsistently.
 - `app/components/shopping/ShoppingList.tsx` appears unused
 - `app/components/recipes/RecipeList.tsx` appears unused
 - `POST /api/rating` duplicates star-toggle behavior
-- `ShoppingList` table plus `/api/last-shopping-list` and `/api/update-shopping-list` look like an older JSON-based list system
+- `ShoppingList` table: left from an older JSON-based list system, nothing reads or writes it
 
 ## Important Structural Observations
 
 1. The current app's main model is:
    - `Recipe -> SavedList -> SavedIngredient`
 
-2. Older behavior still exists around a separate JSON `ShoppingList` model.
+2. An unused JSON `ShoppingList` table remains from an older version.
 
 3. The extension and the web add-by-URL form share one import (`lib/import/import-recipe.ts`).
 
 4. There is an architectural mismatch between:
    - current cooking/saved-list UX
    - planner context sourcing
-   - legacy shopping-list APIs
 
 ## Good Next Review Angles
 
