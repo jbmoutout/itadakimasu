@@ -49,7 +49,7 @@ async function main() {
       before.map((i) => ({
         name: cleanIngredientName(i.name),
         quantity: i.quantity || null,
-        unit: i.unit ? normalizeUnit(i.unit) : null,
+        unit: normalizeUnit(i.unit ?? "") || null,
       })),
     );
     for (const { name } of before) {

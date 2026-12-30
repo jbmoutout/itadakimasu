@@ -2,6 +2,8 @@ import { WEEKLY_PLANNER_WEIGHTS as W } from "../weekly-planner-weights";
 import { buildPlan, PlanCandidate, sharedIngredients } from "./plan";
 
 export interface SuggestCandidate extends PlanCandidate {
+  /** Same for copies of one recipe saved from different pages. */
+  titleKey: string;
   season: { outOfSeason: string[] };
   /** In planner history (suggested, added, swapped out or cooked) these last weeks. */
   seenRecently: boolean;
@@ -35,7 +37,9 @@ export function suggestRecipes<T extends SuggestCandidate>(
   { mains, sides, onList }: { mains: T[]; sides: T[]; onList: T[] },
   random: () => number = Math.random,
 ): Suggestion<T>[] {
-  const best = buildPlan(mains, W.suggestedBestPicks, {
+  const listed = new Set(onList.map((r) => r.titleKey));
+  const notListed = (r: T) => !listed.has(r.titleKey);
+  const best = buildPlan(mains.filter(notListed), W.suggestedBestPicks, {
     kept: onList,
     random,
     jitter: W.suggestionJitter,
@@ -44,7 +48,7 @@ export function suggestRecipes<T extends SuggestCandidate>(
   const taken = new Set([...onList, ...best].map((r) => r.id));
   const discoveries = shuffled(
     [...mains, ...sides].filter(
-      (r) => !taken.has(r.id) && !r.seenRecently && r.season.outOfSeason.length === 0,
+      (r) => notListed(r) && !taken.has(r.id) && !r.seenRecently && r.season.outOfSeason.length === 0,
     ),
     random,
   ).slice(0, W.suggestedDiscoveries);

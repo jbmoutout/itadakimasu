@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { updateListIn } from "../lists/sync";
+import { LIST_TRANSACTION, updateListIn } from "../lists/sync";
 
 /**
  * The same recipe often gets saved twice: once from the article URL and once
@@ -103,9 +103,10 @@ export async function applyDuplicateMerge(
     const lists = await tx.savedList.findMany({
       where: { userId, recipes: { some: { id: { in: removeIds } } } },
       select: { id: true },
+      orderBy: { id: "asc" },
     });
     for (const list of lists) {
-      await updateListIn(tx, list.id, { add: [keepId], remove: removeIds });
+      await updateListIn(tx, list.id, { add: [keepId], remove: removeIds, keepTicks: true });
     }
 
     await tx.weeklyPlanHistory.updateMany({
@@ -114,5 +115,5 @@ export async function applyDuplicateMerge(
     });
     await tx.recipeIngredient.deleteMany({ where: { recipeId: { in: removeIds } } });
     await tx.recipe.deleteMany({ where: { userId, id: { in: removeIds } } });
-  });
+  }, LIST_TRANSACTION);
 }

@@ -4,6 +4,7 @@ import { WEEKLY_PLANNER_WEIGHTS as W } from "../weekly-planner-weights";
 
 const recipe = (id: number, over: Partial<SuggestCandidate> = {}): SuggestCandidate => ({
   id,
+  titleKey: `recipe ${id}`,
   score: 0,
   reuse: new Map(),
   proteins: new Set(),
@@ -27,6 +28,12 @@ describe("suggestRecipes", () => {
     expect(new Set(ids(result)).size).toBe(result.length);
     expect(ids(result)).not.toContain(1);
     expect(ids(result)).not.toContain(50);
+  });
+
+  it("doesn't suggest another copy of a listed recipe", () => {
+    const copy = recipe(2, { titleKey: "oyakodon", score: 500 });
+    const onList = [recipe(1, { titleKey: "oyakodon" })];
+    expect(suggestRecipes({ mains: [copy], sides: [copy], onList })).toEqual([]);
   });
 
   it("reaches every eligible recipe as a discovery, however low its score", () => {

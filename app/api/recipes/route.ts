@@ -84,22 +84,29 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { url, title, description, image, ingredients } = body;
 
-    const { id } = await prisma.recipe.create({
-      data: { url, title, description, image, userId },
-    });
     // Same clean-up as an import, so names line up with the rest of the library.
     const cleaned = finalizeIngredients(
-      (ingredients ?? []).map(
-        (ing: { name: string; quantity?: number | string | null; unit?: string | null }) =>
+      (Array.isArray(ingredients) ? ingredients : [])
+        .filter((ing) => typeof ing?.name === "string")
+        .map((ing) =>
           normalizeRawIngredient({
             name: ing.name,
             amount: String(ing.quantity ?? ""),
-            unit: ing.unit ?? "",
+            unit: String(ing.unit ?? ""),
             notes: "",
           })
-      )
+        )
     );
-    if (cleaned.length > 0) await saveRecipeIngredients(prisma, id, cleaned);
+    const { id } = await prisma.recipe.create({
+      data: { url, title, description, image, userId },
+    });
+    try {
+      if (cleaned.length > 0) await saveRecipeIngredients(prisma, id, cleaned);
+    } catch (error) {
+      // Don't keep half a recipe: its URL couldn't be used to try again.
+      await prisma.recipe.delete({ where: { id } });
+      throw error;
+    }
 
     const recipe = await prisma.recipe.findUnique({
       where: { id },

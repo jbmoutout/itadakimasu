@@ -24,6 +24,7 @@ export interface PlannerRecipe extends PlanCandidate {
     starred: boolean;
   };
   ingredients: Array<{ name: string; englishName: string | null; months: number[] }>;
+  titleKey: string;
   season: SeasonSummary;
   historyReason: string;
   /** Has planner history in the last `lookbackWeeks`. */
@@ -38,7 +39,7 @@ export interface PlannerRecipe extends PlanCandidate {
 function dedupeByTitle(candidates: PlannerRecipe[]): PlannerRecipe[] {
   const byTitle = new Map<string, PlannerRecipe>();
   for (const candidate of candidates) {
-    const key = titleKey(candidate.recipe.title ?? "");
+    const key = candidate.titleKey;
     const existing = byTitle.get(key);
     if (!existing || candidate.score > existing.score) byTitle.set(key, candidate);
   }
@@ -111,6 +112,7 @@ export async function loadPlannerRecipes(
     return {
       id: recipe.id,
       recipe,
+      titleKey: titleKey(recipe.title ?? ""),
       ingredients,
       season,
       historyReason: weight?.reason ?? "",
