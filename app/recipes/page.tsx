@@ -63,10 +63,8 @@ export default function Home() {
         });
 
         const res = await apiFetch(`/api/recipes?${queryParams.toString()}`, {
-          cache: "force-cache",
-          next: {
-            revalidate: 60,
-          },
+          // Also skips copies the browser kept from when this was cacheable.
+          cache: "no-store",
         });
 
         if (!res.ok) {

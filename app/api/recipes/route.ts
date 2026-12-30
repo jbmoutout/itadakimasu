@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       take: PAGE_SIZE,
     });
 
-    // Add cache control headers
+    // Per-user data: shared caches (Vercel's CDN) must never keep it.
     const response = NextResponse.json({
       recipes,
       pagination: {
@@ -66,7 +66,7 @@ export async function GET(request: Request) {
       }
     });
     
-    response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate');
+    response.headers.set('Cache-Control', 'private, no-store');
     
     return response;
   } catch (error) {
