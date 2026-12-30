@@ -74,6 +74,21 @@ describe("splitIngredientLine", () => {
     });
   });
 
+  it.each([
+    ["1½ cups (375 ml) coconut milk", "coconut milk", 1.5, "cup"],
+    ["9 to 12 tablespoons (135-180 g) massaman curry paste", "massaman curry paste", 9, "tbsp"],
+    ["1 lb (450 g) chicken thighs (bone-in)", "chicken thigh", 1, "lb"],
+    ["1 (14-oz) can coconut milk", "coconut milk", 1, "can"],
+    ["1 block (14 oz) firm tofu", "firm tofu", 1, "block"],
+    ["½ yellow (100 g) onion", "onion", 0.5, null],
+    ["3 pods green or white cardamom", "green cardamom", 3, "pod"],
+    ["2 Tbsp soy sauce (or tamari)", "soy sauce", 2, "tbsp"],
+    ["1 block tofu (silken) cut into cubes", "tofu", 1, "block"],
+    ["5 cloves", "clove", 5, null],
+  ])("%s", (line, name, quantity, unit) => {
+    expect(normalizeRawIngredient(splitIngredientLine(line))).toEqual({ name, quantity, unit });
+  });
+
   it("only takes a unit when there's an amount", () => {
     expect(splitIngredientLine("Cloves of garlic")).toMatchObject({
       amount: "",

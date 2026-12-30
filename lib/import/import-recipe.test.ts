@@ -174,4 +174,10 @@ describe("page metadata", () => {
     expect(printArticleUrl(back("javascript:history.back()"), PRINT)).toBeNull();
     expect(printArticleUrl(back(PRINT), ARTICLE)).toBeNull();
   });
+
+  it("drops a Cloudflare check's token from the saved URL", async () => {
+    const { prisma, upsert } = db();
+    await importRecipe(prisma, 1, { url: `${ARTICLE}?__cf_chl_rt_tk=abc-1`, final: true });
+    expect(upsert.mock.calls[0][0].create).toMatchObject({ url: ARTICLE });
+  });
 });

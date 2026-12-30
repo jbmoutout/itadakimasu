@@ -33,7 +33,7 @@ export type ImportResult =
       pageRead: boolean;
     };
 
-const TRACKING_PARAM = /^(utm_|mc_|fbclid$|gclid$|igshid$)/i;
+const TRACKING_PARAM = /^(utm_|mc_|__cf_chl_|fbclid$|gclid$|igshid$)/i;
 
 /**
  * Identity of a recipe page: sourceKey, plus any query that isn't tracking,
@@ -91,7 +91,8 @@ export async function importRecipe(
   userId: number,
   { url: rawUrl, title, pages = [], final = false }: ImportRequest,
 ): Promise<ImportResult> {
-  const url = rawUrl.replace(/#.*$/, "");
+  // Bookmarked right after a Cloudflare check, a URL carries its one-time token.
+  const url = rawUrl.replace(/#.*$/, "").replace(/[?&]__cf_chl_[^&]*/g, "");
   const library = await libraryByPage(prisma, userId);
   let existing = library.get(pageKey(url));
   if (existing?.hasIngredients) {
