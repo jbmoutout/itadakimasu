@@ -210,7 +210,7 @@ const FRACTIONS: Record<string, number> = {
 
 /** "½" → 0.5, "1 ½" → 1.5, "1/2" → 0.5, "2–3" → 2, "" → null */
 export function parseAmount(amount: string): number | null {
-  const first = amount.split(/\s*[–-]\s*/)[0].trim();
+  const first = amount.split(/\s*(?:[–-]|\bto\b)\s*/)[0].trim();
   if (!first) return null;
   let total = 0;
   let matched = false;

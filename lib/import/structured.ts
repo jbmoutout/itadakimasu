@@ -1,4 +1,6 @@
 import * as cheerio from "cheerio";
+import { normalizeUnit, WORD_UNITS } from "../ingredients";
+import { cleanIngredientName } from "./normalize";
 
 /**
  * Read a recipe's ingredient list from structured markup, when the page has
@@ -93,7 +95,7 @@ function fromMicrodata($: Doc): StructuredResult | null {
 
 // Mixed numbers ("1 ½", "1 1/2") must be tried before plain integers.
 const AMOUNT =
-  /^(\d+\s*[½⅓⅔¼¾⅛⅜⅝⅞]|(?:\d+\s+)?\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞])(?:\s*[–-]\s*(?:\d+(?:[.,]\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞]))?\s*/;
+  /^(\d+\s*[½⅓⅔¼¾⅛⅜⅝⅞]|(?:\d+\s+)?\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞])(?:\s*(?:[–-]|to\b)\s*(?:\d+(?:[.,]\d+)?|[½⅓⅔¼¾⅛⅜⅝⅞]))?\s*/;
 
 const LINE_UNITS = new Set([
   "g",
@@ -146,22 +148,46 @@ const LINE_UNITS = new Set([
   "knob",
 ]);
 
-/** "2 Tbsp soy sauce (or tamari)" → amount "2", unit "Tbsp", name "soy sauce", notes "(or tamari)" */
+const isUnit = (word: string) =>
+  LINE_UNITS.has(word.toLowerCase()) || WORD_UNITS.has(normalizeUnit(word));
+
+/**
+ * "2 Tbsp soy sauce (or tamari)" → amount "2", unit "Tbsp", name "soy sauce",
+ * notes "(or tamari)". Brackets can also come before the name, usually with the
+ * metric amount: "1 ½ cups (375 ml) coconut milk", "1 (14-oz) can tomatoes".
+ */
 export function splitIngredientLine(line: string): RawIngredient {
   let rest = clean(line);
+  const notes: string[] = [];
+  const takeLeadingNotes = () => {
+    for (let m; (m = rest.match(/^\([^)]*\)\s*/)); rest = rest.slice(m[0].length)) {
+      notes.push(m[0].trim());
+    }
+  };
+
   const amountMatch = rest.match(AMOUNT);
   const amount = amountMatch ? amountMatch[0].trim() : "";
   rest = rest.slice(amountMatch?.[0].length ?? 0);
+  takeLeadingNotes();
 
   let unit = "";
   const unitMatch = rest.match(/^([A-Za-z]+)\.?\s+/);
-  if (amount && unitMatch && LINE_UNITS.has(unitMatch[1].toLowerCase())) {
+  if (amount && unitMatch && isUnit(unitMatch[1])) {
     unit = unitMatch[1];
     rest = rest.slice(unitMatch[0].length);
   }
+  takeLeadingNotes();
 
   const notesStart = rest.search(/\s*\(/);
-  const name = clean(notesStart >= 0 ? rest.slice(0, notesStart) : rest);
-  const notes = notesStart >= 0 ? clean(rest.slice(notesStart)) : "";
-  return { amount, unit, name, notes };
+  let name = clean(notesStart >= 0 ? rest.slice(0, notesStart) : rest);
+  if (notesStart >= 0) {
+    if (cleanIngredientName(name)) {
+      notes.push(clean(rest.slice(notesStart)));
+    } else {
+      // "½ yellow (100 g) onion": what's before the bracket isn't a product yet.
+      notes.push(...(rest.match(/\([^)]*\)/g) ?? []));
+      name = clean(rest.replace(/\([^)]*\)?/g, " "));
+    }
+  }
+  return { amount, unit, name, notes: notes.join(" ") };
 }

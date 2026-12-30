@@ -93,6 +93,7 @@ export const UNIT_MAPPINGS: Record<string, string> = {
 export const WORD_UNITS = new Set([
   "clove", "slice", "stalk", "sprig", "inch", "fillet", "sheet", "cube", "stick", "strip", "cap",
   "knob", "head", "bunch", "package", "block", "can", "handful", "rib", "serving", "leaf", "pinch",
+  "pod",
 ]);
 
 /**
