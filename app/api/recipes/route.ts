@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '../../../lib/prisma';
+import { prisma } from "@/lib/prisma";
 import { normalizeQuantity, normalizeUnit, shouldIncludeIngredient } from '../../../lib/ingredients';
 import { getUserId } from '@/lib/auth';
 import { Prisma } from '@prisma/client';
@@ -72,8 +72,6 @@ export async function GET(request: Request) {
   } catch (error) {
     console.error('Failed to fetch recipes:', error);
     return NextResponse.json({ error: 'Failed to fetch recipes' }, { status: 500 });
-  } finally {
-    await prisma.$disconnect();
   }
 }
 
@@ -152,7 +150,5 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error('Failed to create recipe:', error);
     return NextResponse.json({ error: 'Failed to create recipe' }, { status: 500 });
-  } finally {
-    await prisma.$disconnect();
   }
 }

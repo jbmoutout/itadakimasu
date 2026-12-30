@@ -5,14 +5,11 @@ import { Header } from "../components/layout/Header";
 import { WeeklyPlanner } from "../components/recipes/WeeklyPlanner";
 import { LoadingOverlay } from "../components/common/LoadingOverlay";
 import { AuthScreen } from "../components/auth/AuthScreen";
-import type { SavedList } from "@/types";
 import { apiFetch } from "../lib/api-fetch";
 
 export default function WeeklyPlannerPage() {
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [savedLists, setSavedLists] = useState<SavedList[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
 
   const handleLogout = async () => {
     try {
@@ -21,27 +18,6 @@ export default function WeeklyPlannerPage() {
       console.error("Logout error:", error);
     }
     setIsLoggedIn(false);
-    setSavedLists([]);
-  };
-
-  const fetchSavedLists = async () => {
-    try {
-      const res = await apiFetch("/api/saved-lists");
-
-      if (res.status === 401) {
-        handleLogout();
-        return;
-      }
-
-      if (!res.ok) throw new Error("Failed to fetch saved lists");
-
-      const data = await res.json();
-      setSavedLists(data);
-    } catch (error) {
-      console.error("Error fetching saved lists:", error);
-    } finally {
-      setIsLoading(false);
-    }
   };
 
   useEffect(() => {
@@ -62,46 +38,22 @@ export default function WeeklyPlannerPage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (isLoggedIn) {
-      fetchSavedLists();
-    }
-  }, [isLoggedIn]);
-
   const handleLogin = () => {
     setIsLoggedIn(true);
   };
 
   const handleAddToSavedList = async (recipeIds: number[]) => {
-    try {
-      let listId = savedLists[0]?.id;
+    const lists = await apiFetch("/api/saved-lists");
+    if (!lists.ok) throw new Error("Failed to fetch saved lists");
+    const [current] = await lists.json();
 
-      if (!listId) {
-        const createResponse = await apiFetch("/api/saved-lists", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ recipeIds: [] }),
-        });
-
-        if (!createResponse.ok) throw new Error("Failed to create saved list");
-        const newList = await createResponse.json();
-        listId = newList.id;
-        setSavedLists([newList]);
-      }
-
-      const response = await apiFetch("/api/saved-lists", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipeIds, listId }),
-      });
-
-      if (!response.ok) throw new Error("Failed to add recipes to saved list");
-
-      await fetchSavedLists();
-    } catch (error) {
-      console.error("Error adding recipes to saved list:", error);
-      throw error;
-    }
+    // Without a listId the API creates the first list.
+    const response = await apiFetch("/api/saved-lists", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipeIds, listId: current?.id }),
+    });
+    if (!response.ok) throw new Error("Failed to add recipes to saved list");
   };
 
   if (isAuthChecking) {
@@ -110,10 +62,6 @@ export default function WeeklyPlannerPage() {
 
   if (!isLoggedIn) {
     return <AuthScreen onLogin={handleLogin} />;
-  }
-
-  if (isLoading) {
-    return <LoadingOverlay />;
   }
 
   return (

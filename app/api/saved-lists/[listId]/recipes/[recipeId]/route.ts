@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "../../../../../lib/prisma";
+import { prisma } from "@/lib/prisma";
 import { getUserId } from "@/lib/auth";
 
 export async function DELETE(
@@ -85,7 +85,5 @@ export async function DELETE(
       { error: "Failed to remove recipe from saved list" },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 } 

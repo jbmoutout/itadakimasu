@@ -45,7 +45,5 @@ export async function DELETE(
       { error: "Failed to delete recipe" },
       { status: 500 }
     );
-  } finally {
-    await prisma.$disconnect();
   }
 } 

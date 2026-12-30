@@ -26,8 +26,8 @@ function withoutRecipe(list: SavedList, recipeId: number): SavedList {
 
 export default function CookingPage() {
   const router = useRouter();
-  const [isAuthChecking, setIsAuthChecking] = useState(true);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  // Assumed until the API answers 401: no separate session check to wait for.
+  const [isLoggedIn, setIsLoggedIn] = useState(true);
   const [savedLists, setSavedLists] = useState<SavedList[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -46,7 +46,7 @@ export default function CookingPage() {
       const res = await apiFetch("/api/saved-lists");
 
       if (res.status === 401) {
-        handleLogout();
+        setIsLoggedIn(false);
         return;
       }
 
@@ -56,32 +56,15 @@ export default function CookingPage() {
       setSavedLists(data);
 
       if (!data[0]?.recipes.length) {
-        router.push("/recipes");
+        router.push("/recipes"); // keep the loader until that page shows
+        return;
       }
+      setIsLoading(false);
     } catch (error) {
       console.error("Error fetching saved lists:", error);
-    } finally {
       setIsLoading(false);
     }
-  }, [router, handleLogout]);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/auth/me")
-      .then((res) => {
-        if (cancelled) return;
-        setIsLoggedIn(res.ok);
-        setIsAuthChecking(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setIsLoggedIn(false);
-        setIsAuthChecking(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (isLoggedIn) {
@@ -90,6 +73,7 @@ export default function CookingPage() {
   }, [isLoggedIn, fetchSavedLists]);
 
   const handleLogin = () => {
+    setIsLoading(true);
     setIsLoggedIn(true);
   };
 
@@ -177,10 +161,6 @@ export default function CookingPage() {
       await fetchSavedLists(); // back to what the server has
     }
   };
-
-  if (isAuthChecking) {
-    return <LoadingOverlay />;
-  }
 
   if (!isLoggedIn) {
     return <AuthScreen onLogin={handleLogin} />;

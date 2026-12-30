@@ -30,8 +30,8 @@ export default function Home() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [selectedRecipes, setSelectedRecipes] = useState<number[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isAuthChecking, setIsAuthChecking] = useState(true);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  // Assumed until the API answers 401: no separate session check to wait for.
+  const [isLoggedIn, setIsLoggedIn] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [isFetchingRecipes, setIsFetchingRecipes] = useState(false);
@@ -54,7 +54,6 @@ export default function Home() {
   const fetchRecipes = useCallback(
     async (page: number = 1, search: string = "") => {
       setIsFetchingRecipes(true);
-      const startTime = Date.now();
 
       try {
         const queryParams = new URLSearchParams({
@@ -69,7 +68,7 @@ export default function Home() {
 
         if (!res.ok) {
           if (res.status === 401) {
-            handleLogout();
+            setIsLoggedIn(false);
             return;
           }
           throw new Error(await res.text());
@@ -92,14 +91,7 @@ export default function Home() {
           searchCache.set(cacheKey, true);
         });
 
-        // Ensure minimum loading time of 500ms for initial load
-        if (isInitialLoad) {
-          const elapsed = Date.now() - startTime;
-          if (elapsed < 500) {
-            await new Promise((resolve) => setTimeout(resolve, 500 - elapsed));
-          }
-          setIsInitialLoad(false);
-        }
+        setIsInitialLoad(false);
       } catch (error) {
         console.error("Error fetching recipes:", error);
         handleLogout();
@@ -107,7 +99,7 @@ export default function Home() {
         setIsFetchingRecipes(false);
       }
     },
-    [isInitialLoad]
+    []
   );
 
   // Initial load
@@ -146,24 +138,6 @@ export default function Home() {
       }
     };
   }, [searchQuery]);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/auth/me")
-      .then((res) => {
-        if (cancelled) return;
-        setIsLoggedIn(res.ok);
-        setIsAuthChecking(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setIsLoggedIn(false);
-        setIsAuthChecking(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // Add escape key handler
   useEffect(() => {
@@ -334,10 +308,6 @@ export default function Home() {
   const areAllSelectedStarred =
     selectedRecipes.length > 0 &&
     selectedRecipes.every((id) => recipes.find((r) => r.id === id)?.starred);
-
-  if (isAuthChecking) {
-    return <LoadingOverlay />;
-  }
 
   if (!isLoggedIn) {
     return <AuthScreen onLogin={handleLogin} />;

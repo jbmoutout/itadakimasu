@@ -1,10 +1,19 @@
+import { useEffect, useState } from "react";
 import Image from "next/image";
 
-interface LoadingOverlayProps {
-  logs?: string[];
-}
+const SHOW_AFTER_MS = 300;
 
-export const LoadingOverlay = ({ logs }: LoadingOverlayProps) => {
+/** Appears only when loading is slow enough to notice, so fast loads don't flash it. */
+export const LoadingOverlay = () => {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), SHOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (!visible) return null;
+
   return (
     <div className="mt-4">
       <Image
@@ -14,16 +23,6 @@ export const LoadingOverlay = ({ logs }: LoadingOverlayProps) => {
         height={0}
         style={{ width: "500px", height: "auto" }}
       />
-      {logs && logs.length > 0 && (
-        <div className="bg-gray-900 text-white p-6 mt-4 font-mono text-sm">
-          <h3>Server Logs</h3>
-          <ul className="mt-2">
-            {logs.map((log, index) => (
-              <li key={index}>{log}</li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 };
